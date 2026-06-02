@@ -1,0 +1,64 @@
+[
+  {
+    "id": "source_documented",
+    "type": "metadata_field_required",
+    "field": "source",
+    "label": "Source documented",
+    "severity": "medium",
+    "finding": "Missing source information",
+    "recommendation": "Document where the model came from"
+  },
+  {
+    "id": "version_available",
+    "type": "metadata_field_required",
+    "field": "version",
+    "label": "Version available",
+    "severity": "medium",
+    "finding": "Missing model version",
+    "recommendation": "Add a model version"
+  },
+  {
+    "id": "license_available",
+    "type": "metadata_field_required",
+    "field": "license",
+    "label": "License available",
+    "severity": "high",
+    "finding": "Missing license",
+    "recommendation": "Include licensing information"
+  },
+  {
+    "id": "owner_available",
+    "type": "metadata_field_required",
+    "field": "owner",
+    "label": "Owner available",
+    "severity": "medium",
+    "finding": "Missing owner information",
+    "recommendation": "Add ownership details"
+  },
+  {
+    "id": "readme_available",
+    "type": "file_required",
+    "filename": "README.md",
+    "label": "README available",
+    "severity": "low",
+    "finding": "Missing README documentation",
+    "recommendation": "Add a README with model overview and usage guidance"
+  },
+  {
+    "id": "model_card_available",
+    "type": "file_required",
+    "filename": "model_card.md",
+    "label": "Model card available",
+    "severity": "medium",
+    "finding": "Missing model card",
+    "recommendation": "Add a model card with intended use, limitations, and evaluation details"
+  },
+  {
+    "id": "model_artifact_available",
+    "type": "model_artifact_required",
+    "label": "Model artifact available",
+    "severity": "critical",
+    "finding": "Missing model artifact",
+    "recommendation": "Include a supported model artifact such as .bin, .safetensors, .onnx, or .gguf"
+  }
+]
