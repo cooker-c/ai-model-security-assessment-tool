@@ -27,9 +27,16 @@ def _model_card_available(metadata: dict, scan_result: dict) -> bool:
 
 def _documentation_has_keywords(metadata: dict, keywords: list[str]) -> bool:
     documentation = metadata.get("documentation", {})
-    combined_text = documentation.get("combined_text", "")
-    lowered = combined_text.lower()
-    return any(keyword.lower() in lowered for keyword in keywords)
+    lowered_keywords = {keyword.lower() for keyword in keywords}
+
+    if lowered_keywords & {"description", "overview", "summary"}:
+        return bool(documentation.get("description_present"))
+    if lowered_keywords & {"limitation", "limitations", "known issues", "out of scope", "not intended", "supports only", "does not", "requirements"}:
+        return bool(documentation.get("limitations_present"))
+    if lowered_keywords & {"training", "fine-tuning", "provider", "huggingface.co", "github.com", "artifact registry", "lineage"}:
+        return bool(documentation.get("provenance_present") or metadata.get("provenance") or metadata.get("source_model"))
+
+    return False
 
 
 def _matching_files(scan_result: dict, extensions: list[str]) -> list[dict[str, Any]]:
@@ -87,8 +94,14 @@ def run_security_checks(
 
         if rule_type == "metadata_field_required":
             passed = _field_exists(metadata, rule["field"])
-            field_source = metadata.get("discovery", {}).get("field_sources", {}).get(rule["field"])
-            evidence = f"metadata.{rule['field']}" + (f" from {field_source}" if field_source else "")
+            discovery = metadata.get("discovery", {})
+            field_source = discovery.get("field_sources", {}).get(rule["field"])
+            field_confidence = discovery.get("field_confidence", {}).get(rule["field"])
+            evidence = f"metadata.{rule['field']}"
+            if field_source:
+                evidence += f" from {field_source}"
+            if field_confidence:
+                evidence += f" ({field_confidence} confidence)"
         elif rule_type == "file_required":
             passed = _file_exists(scan_result, rule["filename"])
             evidence = rule["filename"]
@@ -105,7 +118,11 @@ def run_security_checks(
             passed = _documentation_has_keywords(metadata, rule.get("keywords", []))
             evidence = "README.md/model_card.md"
         elif rule_type == "source_trust_required":
-            passed = source_analysis.get("classification") == "Trusted"
+            passed = source_analysis.get("trust_level") == "Trusted" or source_analysis.get("classification") in {
+                "Trusted Organization",
+                "Verified Publisher",
+                "Community Publisher",
+            }
             evidence = source_analysis.get("reason")
         elif rule_type == "model_artifact_required":
             passed = _has_model_artifact_or_manifest(scan_result)

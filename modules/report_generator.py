@@ -14,6 +14,8 @@ def generate_markdown_report(assessment: dict) -> str:
 
     model_name = metadata.get("model_name") or "Unknown"
     version = metadata.get("version") or "Unknown"
+    model_type = metadata.get("detected_model_type") or "Unknown"
+    model_type_confidence = metadata.get("model_type_confidence") or "Low"
     discovery = metadata.get("discovery", {})
     failed_checks = [check for check in checks if check["status"] == "FAIL"]
 
@@ -28,7 +30,9 @@ def generate_markdown_report(assessment: dict) -> str:
     finding_lines = _format_findings(failed_checks)
     recommendation_lines = _format_recommendations(failed_checks)
     confidence_lines = [f"- {factor}" for factor in confidence["factors"]]
-    source_lines = _format_metadata_sources(discovery)
+    completeness_lines = _format_completeness(completeness)
+    model_type_lines = _format_model_type(metadata)
+    source_lines = _format_metadata_sources(metadata)
 
     return "\n".join(
         [
@@ -36,9 +40,11 @@ def generate_markdown_report(assessment: dict) -> str:
             "",
             "## Executive Summary",
             f"Model: {model_name}",
+            f"Model Type: {model_type}",
+            f"Model Type Confidence: {model_type_confidence}",
             f"Version: {version}",
-            f"Source Classification: {source_analysis['classification']}",
-            f"Metadata Completeness: {completeness['percentage']}%",
+            f"Publisher Reputation: {source_analysis['classification']}",
+            f"Metadata Completeness Overall: {completeness['percentage']}%",
             f"Assessment Confidence: {confidence['level']} ({confidence['score']}%)",
             f"Overall Onboarding Risk: {risk['overall_level']} ({risk['overall_score']})",
             f"Final Onboarding Decision: {decision['decision']}",
@@ -46,13 +52,32 @@ def generate_markdown_report(assessment: dict) -> str:
             decision["rationale"],
             "",
             "## Assessment Scope",
-            "This assessment measures onboarding evidence risk across metadata, documentation, source trust, package contents, and file-level security indicators.",
-            "It does not measure behavioral model safety, bias, prompt injection resistance, jailbreak resistance, data leakage risk, or hallucination risk.",
+            "Evaluated:",
+            "✓ Governance",
+            "✓ Documentation",
+            "✓ Supply Chain",
+            "✓ Security Artifacts",
+            "",
+            "Not Evaluated:",
+            "✗ Model Safety",
+            "✗ Hallucination Risk",
+            "✗ Prompt Injection Resistance",
+            "✗ Bias",
+            "✗ Jailbreak Resistance",
+            "✗ Data Leakage Risk",
             "",
             "## Onboarding Risk Explanation",
             *domain_lines,
             "",
+            f"Publisher: {source_analysis.get('publisher') or 'Unknown'}",
+            f"Publisher reputation: {source_analysis['classification']}",
             f"Source rationale: {source_analysis['reason']}",
+            "",
+            "## Model Type Detection",
+            *model_type_lines,
+            "",
+            "## Metadata Completeness",
+            *completeness_lines,
             "",
             "## Assessment Confidence",
             *confidence_lines,
@@ -111,9 +136,41 @@ def _format_recommendations(failed_checks: list[dict]) -> list[str]:
     return recommendations
 
 
-def _format_metadata_sources(discovery: dict) -> list[str]:
+def _format_model_type(metadata: dict) -> list[str]:
+    evidence = metadata.get("model_type_evidence", [])
+    lines = [
+        f"Detected Type: {metadata.get('detected_model_type') or 'Unknown'}",
+        f"Confidence: {metadata.get('model_type_confidence') or 'Low'}",
+        "Evidence:",
+    ]
+    lines.extend(f"- {item}" for item in evidence)
+    return lines
+
+
+def _format_completeness(completeness: dict) -> list[str]:
+    tiers = completeness.get("tiers", {})
+    if not tiers:
+        return [f"Overall: {completeness.get('percentage', 0)}%"]
+
+    lines = []
+    for tier_name in ["required", "optional", "advanced"]:
+        tier = tiers.get(tier_name)
+        if not tier:
+            continue
+        lines.append(
+            f"{tier['label']}: {tier['percentage']}% "
+            f"({tier['complete_fields']}/{tier['total_fields']})"
+        )
+    lines.append(f"Overall: {completeness.get('percentage', 0)}%")
+    return lines
+
+
+def _format_metadata_sources(metadata: dict) -> list[str]:
+    discovery = metadata.get("discovery", {})
     metadata_sources = discovery.get("metadata_sources", [])
     field_sources = discovery.get("field_sources", {})
+    field_confidence = discovery.get("field_confidence", {})
+    field_evidence = discovery.get("field_evidence", {})
     lines = []
 
     if metadata_sources:
@@ -126,11 +183,24 @@ def _format_metadata_sources(discovery: dict) -> list[str]:
         return lines
 
     lines.append("Normalized field evidence:")
-    lines.extend(
-        f"- {field}: {source}"
-        for field, source in sorted(field_sources.items())
-    )
+    for field, source in sorted(field_sources.items()):
+        value = metadata.get(field)
+        if isinstance(value, list):
+            value = ", ".join(str(item) for item in value)
+        lines.extend(
+            [
+                f"{_display_field_name(field)}:",
+                f"- Value: {value}",
+                f"- Confidence: {field_confidence.get(field, 'Low')}",
+                f"- Source: {source}",
+                f"- Evidence: {field_evidence.get(field, 'Not available')}",
+            ]
+        )
     return lines
+
+
+def _display_field_name(field: str) -> str:
+    return field.replace("_", " ").title()
 
 
 def _format_evidence_snippet(evidence_snippet: dict) -> str:

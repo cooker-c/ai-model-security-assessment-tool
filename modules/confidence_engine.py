@@ -27,12 +27,16 @@ def calculate_assessment_confidence(metadata: dict, completeness: dict, source_a
         score += 5
         factors.append("Documentation is missing.")
 
-    if source_analysis.get("classification") == "Trusted":
+    classification = source_analysis.get("classification")
+    if classification == "Trusted Organization":
         score += 25
-        factors.append("Source is classified as trusted.")
+        factors.append("Source publisher is a trusted organization.")
+    elif classification in {"Verified Publisher", "Community Publisher"}:
+        score += 20
+        factors.append(f"Source publisher reputation is {classification}.")
     elif source_analysis.get("source"):
         score += 15
-        factors.append("Source is documented but not locally trusted.")
+        factors.append("Source is documented but publisher reputation is not locally trusted.")
     else:
         score += 0
         factors.append("Source information is missing.")

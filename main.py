@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from modules.completeness import calculate_metadata_completeness
@@ -48,6 +49,9 @@ def assess_model(model_folder: str | Path) -> dict:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
     parser = argparse.ArgumentParser(description="Run a local AI model security assessment.")
     parser.add_argument("model_folder", help="Path to the local model folder to assess.")
     parser.add_argument(
