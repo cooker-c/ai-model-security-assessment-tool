@@ -13,7 +13,7 @@ main.py
 +-- Security Checker
 +-- Metadata Completeness Engine
 +-- Confidence Engine
-+-- Weighted Risk Engine
++-- Weighted Onboarding Risk Engine
 +-- Decision Engine
 +-- Report Generator
 ```
@@ -77,5 +77,6 @@ Uploaded packages are extracted into `.streamlit_uploads/`, which is ignored by 
 - Calculates metadata completeness and assessment confidence.
 - Classifies model source trust as Trusted, Unknown, or Untrusted.
 - Detects risky security artifacts such as pickle, executable, and shell/script files.
-- Calculates weighted domain risk and overall risk.
+- Calculates weighted domain risk and overall onboarding risk.
 - Generates an AI security analyst onboarding assessment report.
+- Does not evaluate behavioral model safety risks such as bias, hallucination, prompt injection, jailbreak resistance, or data leakage.

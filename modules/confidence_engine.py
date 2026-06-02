@@ -17,10 +17,10 @@ def calculate_assessment_confidence(metadata: dict, completeness: dict, source_a
         score += 10
         factors.append("Metadata has major gaps.")
 
-    if documentation.get("readme_present") and documentation.get("model_card_present"):
+    if documentation.get("readme_present") and documentation.get("model_card_available"):
         score += 35
-        factors.append("README and model card are available.")
-    elif documentation.get("readme_present") or documentation.get("model_card_present"):
+        factors.append("README and model card evidence are available.")
+    elif documentation.get("readme_present") or documentation.get("model_card_available"):
         score += 20
         factors.append("Some documentation is available.")
     else:

@@ -57,7 +57,7 @@
   {
     "id": "model_card_present",
     "category": "Documentation",
-    "type": "file_required",
+    "type": "model_card_required",
     "filename": "model_card.md",
     "label": "Model card present",
     "severity": "MEDIUM",
@@ -81,7 +81,7 @@
     "id": "limitations_documented",
     "category": "Documentation",
     "type": "documentation_keyword_required",
-    "keywords": ["limitation", "limitations", "known issues", "out of scope", "not intended"],
+    "keywords": ["limitation", "limitations", "known issues", "out of scope", "not intended", "supports only", "does not", "requirements"],
     "label": "Limitations documented",
     "severity": "MEDIUM",
     "finding": "Model limitations are not documented.",
@@ -112,8 +112,9 @@
   {
     "id": "provenance_available",
     "category": "Supply Chain",
-    "type": "metadata_field_required",
+    "type": "metadata_or_documentation_required",
     "field": "provenance",
+    "keywords": ["training", "fine-tuning", "provider", "huggingface.co", "github.com", "artifact registry", "lineage"],
     "label": "Provenance available",
     "severity": "MEDIUM",
     "finding": "Model provenance information missing.",

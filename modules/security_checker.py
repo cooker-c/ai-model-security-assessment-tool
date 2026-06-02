@@ -20,6 +20,11 @@ def _file_exists(scan_result: dict, filename: str) -> bool:
     return filename in scan_result.get("present_files", [])
 
 
+def _model_card_available(metadata: dict, scan_result: dict) -> bool:
+    documentation = metadata.get("documentation", {})
+    return bool(documentation.get("model_card_available")) or _file_exists(scan_result, "model_card.md")
+
+
 def _documentation_has_keywords(metadata: dict, keywords: list[str]) -> bool:
     documentation = metadata.get("documentation", {})
     combined_text = documentation.get("combined_text", "")
@@ -33,6 +38,17 @@ def _matching_files(scan_result: dict, extensions: list[str]) -> list[dict[str, 
         file for file in scan_result.get("files", [])
         if file.get("extension") in extension_set
     ]
+
+
+def _has_model_artifact_or_manifest(scan_result: dict) -> bool:
+    return bool(scan_result.get("model_artifacts") or scan_result.get("model_artifact_manifests"))
+
+
+def _model_artifact_evidence(scan_result: dict) -> str | None:
+    artifact_names = [file["name"] for file in scan_result.get("model_artifacts", [])]
+    manifest_names = [file["name"] for file in scan_result.get("model_artifact_manifests", [])]
+    names = artifact_names + manifest_names
+    return ", ".join(names) if names else None
 
 
 def _build_check(rule: dict[str, Any], status: str, evidence: str | None = None) -> dict[str, Any]:
@@ -71,10 +87,14 @@ def run_security_checks(
 
         if rule_type == "metadata_field_required":
             passed = _field_exists(metadata, rule["field"])
-            evidence = f"metadata.{rule['field']}"
+            field_source = metadata.get("discovery", {}).get("field_sources", {}).get(rule["field"])
+            evidence = f"metadata.{rule['field']}" + (f" from {field_source}" if field_source else "")
         elif rule_type == "file_required":
             passed = _file_exists(scan_result, rule["filename"])
             evidence = rule["filename"]
+        elif rule_type == "model_card_required":
+            passed = _model_card_available(metadata, scan_result)
+            evidence = "model_card.md or README.md Hugging Face model card"
         elif rule_type == "metadata_or_documentation_required":
             passed = _field_exists(metadata, rule["field"]) or _documentation_has_keywords(
                 metadata,
@@ -88,8 +108,8 @@ def run_security_checks(
             passed = source_analysis.get("classification") == "Trusted"
             evidence = source_analysis.get("reason")
         elif rule_type == "model_artifact_required":
-            passed = bool(scan_result.get("model_artifacts"))
-            evidence = ", ".join(file["name"] for file in scan_result.get("model_artifacts", [])) or None
+            passed = _has_model_artifact_or_manifest(scan_result)
+            evidence = _model_artifact_evidence(scan_result)
         elif rule_type == "forbidden_extension":
             matched_files = _matching_files(scan_result, rule.get("extensions", []))
             if matched_files:

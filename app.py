@@ -88,7 +88,7 @@ def render_summary(assessment: dict) -> None:
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Model", metadata.get("model_name") or "Unknown")
     col2.metric("Decision", decision["decision"])
-    col3.metric("Risk", risk["overall_level"])
+    col3.metric("Onboarding Risk", risk["overall_level"])
     col4.metric("Completeness", f"{completeness['percentage']}%")
 
     st.info(f"{confidence['level']} - Source: {source['classification']}")
@@ -128,8 +128,9 @@ def render_file_inventory(assessment: dict) -> None:
                 "Extension": file["extension"] or "(none)",
                 "Size": file["size_bytes"],
                 "SHA256": file["sha256"],
-                "Model Artifact": file["is_model_artifact"],
-                "Security Relevant": file["is_security_relevant"],
+                "Model Artifact": file.get("is_model_artifact", False),
+                "Artifact Manifest": file.get("is_model_artifact_manifest", False),
+                "Security Relevant": file.get("is_security_relevant", False),
             }
             for file in files
         ],

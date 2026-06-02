@@ -14,6 +14,7 @@ def generate_markdown_report(assessment: dict) -> str:
 
     model_name = metadata.get("model_name") or "Unknown"
     version = metadata.get("version") or "Unknown"
+    discovery = metadata.get("discovery", {})
     failed_checks = [check for check in checks if check["status"] == "FAIL"]
 
     domain_lines = [
@@ -27,6 +28,7 @@ def generate_markdown_report(assessment: dict) -> str:
     finding_lines = _format_findings(failed_checks)
     recommendation_lines = _format_recommendations(failed_checks)
     confidence_lines = [f"- {factor}" for factor in confidence["factors"]]
+    source_lines = _format_metadata_sources(discovery)
 
     return "\n".join(
         [
@@ -38,18 +40,25 @@ def generate_markdown_report(assessment: dict) -> str:
             f"Source Classification: {source_analysis['classification']}",
             f"Metadata Completeness: {completeness['percentage']}%",
             f"Assessment Confidence: {confidence['level']} ({confidence['score']}%)",
-            f"Overall Risk: {risk['overall_level']} ({risk['overall_score']})",
+            f"Overall Onboarding Risk: {risk['overall_level']} ({risk['overall_score']})",
             f"Final Onboarding Decision: {decision['decision']}",
             "",
             decision["rationale"],
             "",
-            "## Risk Explanation",
+            "## Assessment Scope",
+            "This assessment measures onboarding evidence risk across metadata, documentation, source trust, package contents, and file-level security indicators.",
+            "It does not measure behavioral model safety, bias, prompt injection resistance, jailbreak resistance, data leakage risk, or hallucination risk.",
+            "",
+            "## Onboarding Risk Explanation",
             *domain_lines,
             "",
             f"Source rationale: {source_analysis['reason']}",
             "",
             "## Assessment Confidence",
             *confidence_lines,
+            "",
+            "## Metadata Discovery",
+            *source_lines,
             "",
             "## Checklist",
             *checklist_lines,
@@ -100,6 +109,28 @@ def _format_recommendations(failed_checks: list[dict]) -> list[str]:
         seen.add(recommendation)
         recommendations.append(f"- [{check['category']}] {recommendation}")
     return recommendations
+
+
+def _format_metadata_sources(discovery: dict) -> list[str]:
+    metadata_sources = discovery.get("metadata_sources", [])
+    field_sources = discovery.get("field_sources", {})
+    lines = []
+
+    if metadata_sources:
+        lines.append("Sources inspected: " + ", ".join(metadata_sources))
+    else:
+        lines.append("Sources inspected: None")
+
+    if not field_sources:
+        lines.append("No normalized metadata fields were discovered.")
+        return lines
+
+    lines.append("Normalized field evidence:")
+    lines.extend(
+        f"- {field}: {source}"
+        for field, source in sorted(field_sources.items())
+    )
+    return lines
 
 
 def _format_evidence_snippet(evidence_snippet: dict) -> str:

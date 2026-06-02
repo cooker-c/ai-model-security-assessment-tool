@@ -6,12 +6,16 @@ Version: 1.2
 Source Classification: Unknown
 Metadata Completeness: 67%
 Assessment Confidence: Medium Confidence (75%)
-Overall Risk: Medium (18)
+Overall Onboarding Risk: Medium (18)
 Final Onboarding Decision: Requires Security Review
 
 The assessment identified high-impact findings that require analyst review before onboarding.
 
-## Risk Explanation
+## Assessment Scope
+This assessment measures onboarding evidence risk across metadata, documentation, source trust, package contents, and file-level security indicators.
+It does not measure behavioral model safety, bias, prompt injection resistance, jailbreak resistance, data leakage risk, or hallucination risk.
+
+## Onboarding Risk Explanation
 - Governance: High (10)
 - Documentation: Low (0)
 - Supply Chain: High (8)
@@ -21,8 +25,18 @@ Source rationale: The source appears to be an internal or registry path that nee
 
 ## Assessment Confidence
 - Metadata is partially complete.
-- README and model card are available.
+- README and model card evidence are available.
 - Source is documented but not locally trusted.
+
+## Metadata Discovery
+Sources inspected: README.md, metadata.json, config.json
+Normalized field evidence:
+- description: README.md
+- intended_use: metadata.json
+- model_name: config.json
+- repository: source field
+- source: metadata.json
+- version: config.json
 
 ## Checklist
 [FAIL] Governance - Owner present
@@ -46,7 +60,7 @@ Source rationale: The source appears to be an internal or registry path that nee
 Finding: Model ownership information missing.
 Impact: Accountability for maintenance, approval, and incident response cannot be established.
 Evidence: metadata.owner
-Evidence Note: Field 'owner' was not found in inspected metadata files.
+Evidence Note: Field 'owner' was not found in inspected metadata or model card sources.
 Evidence Snippet:
 ```text
 # metadata.json
@@ -62,13 +76,20 @@ Evidence Snippet:
 4:   "architecture": "transformer",
 5:   "task": "customer support response generation"
 6: }
+
+# README.md
+1: # CustomerGPT
+2: 
+3: CustomerGPT is a sample local model package used to demonstrate the security assessment workflow.
+4: 
+5: It includes partial metadata so the first report can show both passed and failed checks.
 ```
 
 ### Governance: License present
 Finding: License information missing.
 Impact: Usage, redistribution, and commercial deployment rights cannot be confirmed.
 Evidence: metadata.license
-Evidence Note: Field 'license' was not found in inspected metadata files.
+Evidence Note: Field 'license' was not found in inspected metadata or model card sources.
 Evidence Snippet:
 ```text
 # metadata.json
@@ -84,6 +105,13 @@ Evidence Snippet:
 4:   "architecture": "transformer",
 5:   "task": "customer support response generation"
 6: }
+
+# README.md
+1: # CustomerGPT
+2: 
+3: CustomerGPT is a sample local model package used to demonstrate the security assessment workflow.
+4: 
+5: It includes partial metadata so the first report can show both passed and failed checks.
 ```
 
 ### Supply Chain: Trusted source
@@ -100,23 +128,27 @@ Evidence Snippet:
 ### Supply Chain: Provenance available
 Finding: Model provenance information missing.
 Impact: Training, fine-tuning, or packaging lineage cannot be validated.
-Evidence: metadata.provenance
-Evidence Note: Field 'provenance' was not found in inspected metadata files.
+Evidence: metadata.provenance or documentation keywords
+Evidence Note: Expected evidence was not found for: training, fine-tuning, provider, huggingface.co, github.com, artifact registry, lineage.
 Evidence Snippet:
 ```text
-# metadata.json
-1: {
-2:   "source": "internal-ai-lab/customer-gpt",
-3:   "intended_use": "Assist support agents with draft customer responses"
-4: }
+# README.md
+1: # CustomerGPT
+2: 
+3: CustomerGPT is a sample local model package used to demonstrate the security assessment workflow.
+4: 
+5: It includes partial metadata so the first report can show both passed and failed checks.
 
-# config.json
-1: {
-2:   "model_name": "CustomerGPT",
-3:   "version": "1.2",
-4:   "architecture": "transformer",
-5:   "task": "customer support response generation"
-6: }
+# model_card.md
+1: # Model Card: CustomerGPT
+2: 
+3: ## Intended Use
+4: 
+5: Customer support response drafting for internal review by human agents.
+6: 
+7: ## Limitations
+8: 
+9: This sample model card intentionally omits ownership and licensing details for assessment testing.
 ```
 
 

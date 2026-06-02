@@ -21,13 +21,27 @@ UNTRUSTED_SOURCE_KEYWORDS = {
 
 
 def classify_source(metadata: dict) -> dict:
+    documentation = metadata.get("documentation", {})
     source = metadata.get("source") or metadata.get("repository") or ""
     source_text = str(source).strip()
-    lowered = source_text.lower()
+    evidence_text = " ".join(
+        str(value)
+        for value in [
+            source_text,
+            metadata.get("repository"),
+            documentation.get("combined_text"),
+        ]
+        if value
+    )
+    lowered = evidence_text.lower()
 
     if not source_text:
-        classification = "Unknown"
-        reason = "No source or repository information was provided."
+        if "huggingface.co" in lowered:
+            classification = "Trusted"
+            reason = "Documentation contains Hugging Face repository evidence."
+        else:
+            classification = "Unknown"
+            reason = "No source or repository information was provided."
     elif any(keyword in lowered for keyword in UNTRUSTED_SOURCE_KEYWORDS):
         classification = "Untrusted"
         reason = "The source contains indicators commonly associated with untrusted distribution."

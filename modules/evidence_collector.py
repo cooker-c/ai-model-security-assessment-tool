@@ -5,7 +5,8 @@ from typing import Any
 
 
 TEXT_EXTENSIONS = {".json", ".md", ".txt", ".yaml", ".yml", ".py", ".sh", ".ps1", ".bat"}
-METADATA_FILES = ("metadata.json", "config.json")
+METADATA_FILES = ("metadata.json", "model_index.json", "config.json", "README.md")
+LICENSE_FILES = ("LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING")
 
 
 def attach_evidence_snippets(checks: list[dict[str, Any]], model_folder: Path) -> list[dict[str, Any]]:
@@ -29,6 +30,9 @@ def _evidence_for_check(check: dict[str, Any], model_folder: Path) -> dict[str, 
 
     if rule_type == "metadata_or_documentation_required":
         return _documentation_evidence(model_folder, check.get("keywords", []))
+
+    if rule_type == "model_card_required":
+        return _documentation_evidence(model_folder, ["model card", "license", "pipeline_tag", "model overview"])
 
     if rule_type == "documentation_keyword_required":
         return _documentation_evidence(model_folder, check.get("keywords", []))
@@ -66,7 +70,7 @@ def _metadata_evidence(model_folder: Path, field: str | None) -> dict[str, str |
         files.append(filename)
         snippets.append(_read_text_snippet(path))
 
-    note = f"Field '{field}' was not found in inspected metadata files." if field else "Metadata field was not found."
+    note = f"Field '{field}' was not found in inspected metadata or model card sources." if field else "Metadata field was not found."
     return {
         "file": ", ".join(files) if files else None,
         "snippet": "\n\n".join(snippets) if snippets else None,
@@ -94,11 +98,11 @@ def _documentation_evidence(model_folder: Path, keywords: list[str]) -> dict[str
 
 
 def _source_evidence(model_folder: Path) -> dict[str, str | None]:
-    source_terms = ["source", "repository", "repo_url", "origin", "provider"]
+    source_terms = ["source", "repository", "repo_url", "origin", "provider", "huggingface.co", "github.com"]
     matches = []
     files = []
 
-    for filename in METADATA_FILES:
+    for filename in (*METADATA_FILES, *LICENSE_FILES):
         path = model_folder / filename
         if not path.exists():
             continue
