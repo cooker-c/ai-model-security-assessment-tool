@@ -1,6 +1,6 @@
 # ai-model-security-assessment-tool
 
-A local AI Model Security Assessment Tool that evaluates model metadata, documentation, ownership, licensing, and governance requirements to generate security review reports and onboarding recommendations.
+A local AI Model Security Assessment Tool that evaluates model metadata, documentation, ownership, licensing, supply chain trust, and security artifacts to generate analyst-style onboarding recommendations.
 
 ## Architecture
 
@@ -9,8 +9,12 @@ main.py
 |
 +-- File Scanner
 +-- Metadata Parser
++-- Source Classifier
 +-- Security Checker
-+-- Risk Engine
++-- Metadata Completeness Engine
++-- Confidence Engine
++-- Weighted Risk Engine
++-- Decision Engine
 +-- Report Generator
 ```
 
@@ -26,8 +30,12 @@ ai-model-security-assessment-tool/
 |   +-- __init__.py
 |   +-- file_scanner.py
 |   +-- metadata_parser.py
+|   +-- source_classifier.py
 |   +-- security_checker.py
+|   +-- completeness.py
+|   +-- confidence_engine.py
 |   +-- risk_engine.py
+|   +-- decision_engine.py
 |   +-- report_generator.py
 +-- rules/
 |   +-- security_rules.json
@@ -53,10 +61,21 @@ streamlit run app.py
 Models should be stored as separate folders inside `sample_models/`. For example,
 assess `sample_models/Sample1`, not the parent `sample_models/` folder.
 
+The Streamlit app supports three model sources:
+
+- Sample library folders from `sample_models/`
+- Uploaded `.zip` model packages
+- A local folder path
+
+Uploaded packages are extracted into `.streamlit_uploads/`, which is ignored by Git.
+
 ## Current Scope
 
 - Scans local model folders.
 - Parses JSON metadata and Markdown documentation.
-- Evaluates governance checks from JSON rules.
-- Calculates a risk level and final decision.
-- Generates a Markdown security assessment report.
+- Evaluates categorized rules across Governance, Documentation, Supply Chain, and Security.
+- Calculates metadata completeness and assessment confidence.
+- Classifies model source trust as Trusted, Unknown, or Untrusted.
+- Detects risky security artifacts such as pickle, executable, and shell/script files.
+- Calculates weighted domain risk and overall risk.
+- Generates an AI security analyst onboarding assessment report.

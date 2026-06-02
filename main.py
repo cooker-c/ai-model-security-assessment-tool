@@ -3,27 +3,47 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from modules.completeness import calculate_metadata_completeness
+from modules.confidence_engine import calculate_assessment_confidence
+from modules.decision_engine import determine_onboarding_decision
+from modules.evidence_collector import attach_evidence_snippets
 from modules.file_scanner import scan_model_folder
 from modules.metadata_parser import parse_model_metadata
 from modules.report_generator import generate_markdown_report, save_report
 from modules.risk_engine import calculate_risk
 from modules.security_checker import load_rules, run_security_checks
+from modules.source_classifier import classify_source
 
 
 def assess_model(model_folder: str | Path) -> dict:
     folder = Path(model_folder)
     scan_result = scan_model_folder(folder)
     metadata = parse_model_metadata(folder, scan_result)
+    source_analysis = classify_source(metadata)
+    completeness = calculate_metadata_completeness(metadata)
+    confidence = calculate_assessment_confidence(metadata, completeness, source_analysis)
     rules = load_rules(Path("rules/security_rules.json"))
-    checks = run_security_checks(metadata, scan_result, rules)
+    checks = run_security_checks(metadata, scan_result, rules, source_analysis)
+    checks = attach_evidence_snippets(checks, folder)
     risk = calculate_risk(checks)
+    decision = determine_onboarding_decision(
+        checks,
+        risk,
+        completeness,
+        confidence,
+        source_analysis,
+    )
 
     return {
         "folder": str(folder),
         "scan": scan_result,
         "metadata": metadata,
+        "metadata_completeness": completeness,
+        "source_analysis": source_analysis,
+        "confidence": confidence,
         "checks": checks,
         "risk": risk,
+        "decision": decision,
     }
 
 

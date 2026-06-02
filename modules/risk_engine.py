@@ -2,28 +2,49 @@ from __future__ import annotations
 
 
 SEVERITY_POINTS = {
-    "low": 1,
-    "medium": 2,
-    "high": 4,
-    "critical": 8,
+    "LOW": 1,
+    "MEDIUM": 3,
+    "HIGH": 5,
 }
 
 
 def calculate_risk(checks: list[dict]) -> dict:
-    failed_checks = [check for check in checks if not check["passed"]]
-    score = sum(SEVERITY_POINTS.get(check["severity"], 1) for check in failed_checks)
+    failed_checks = [check for check in checks if check["status"] == "FAIL"]
+    domain_scores: dict[str, int] = {
+        "Governance": 0,
+        "Documentation": 0,
+        "Supply Chain": 0,
+        "Security": 0,
+    }
 
-    if score >= 12:
-        level = "Critical"
-        decision = "REJECTED"
-    elif score >= 8:
+    for check in failed_checks:
+        category = check.get("category", "Governance")
+        severity = check.get("severity", "LOW").upper()
+        domain_scores[category] = domain_scores.get(category, 0) + SEVERITY_POINTS.get(severity, 1)
+
+    score = sum(domain_scores.values())
+
+    if score >= 20 or domain_scores.get("Security", 0) >= 8:
         level = "High"
-        decision = "REQUIRES SECURITY REVIEW"
-    elif score >= 3:
+    elif score >= 8:
         level = "Medium"
-        decision = "APPROVED WITH CONDITIONS"
     else:
         level = "Low"
-        decision = "APPROVED"
 
-    return {"score": score, "level": level, "decision": decision}
+    return {
+        "overall_score": score,
+        "overall_level": level,
+        "domain_scores": domain_scores,
+        "domain_levels": {
+            domain: _domain_level(domain_score)
+            for domain, domain_score in domain_scores.items()
+        },
+    }
+
+
+def _domain_level(score: int) -> str:
+    if score >= 8:
+        return "High"
+    if score >= 3:
+        return "Medium"
+    return "Low"

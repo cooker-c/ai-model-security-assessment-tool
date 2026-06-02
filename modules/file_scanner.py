@@ -6,6 +6,10 @@ from pathlib import Path
 
 EXPECTED_FILES = {"config.json", "metadata.json", "README.md", "model_card.md"}
 MODEL_EXTENSIONS = {".bin", ".safetensors", ".pt", ".pth", ".onnx", ".gguf"}
+PICKLE_EXTENSIONS = {".pkl", ".pickle"}
+EXECUTABLE_EXTENSIONS = {".exe", ".bat"}
+SCRIPT_EXTENSIONS = {".ps1", ".sh"}
+SECURITY_RELEVANT_EXTENSIONS = PICKLE_EXTENSIONS | EXECUTABLE_EXTENSIONS | SCRIPT_EXTENSIONS
 
 
 def _sha256(path: Path) -> str:
@@ -28,16 +32,25 @@ def scan_model_folder(folder: Path) -> dict:
             continue
 
         present_names.add(path.name)
+        extension = path.suffix.lower()
         files.append(
             {
                 "name": path.name,
                 "path": str(path),
-                "extension": path.suffix.lower(),
+                "extension": extension,
                 "size_bytes": path.stat().st_size,
                 "sha256": _sha256(path),
-                "is_model_artifact": path.suffix.lower() in MODEL_EXTENSIONS,
+                "is_model_artifact": extension in MODEL_EXTENSIONS,
+                "is_pickle_artifact": extension in PICKLE_EXTENSIONS,
+                "is_executable": extension in EXECUTABLE_EXTENSIONS,
+                "is_script": extension in SCRIPT_EXTENSIONS,
+                "is_security_relevant": extension in SECURITY_RELEVANT_EXTENSIONS,
             }
         )
+
+    pickle_files = [file for file in files if file["is_pickle_artifact"]]
+    executable_files = [file for file in files if file["is_executable"]]
+    script_files = [file for file in files if file["is_script"]]
 
     return {
         "folder": str(folder),
@@ -45,4 +58,10 @@ def scan_model_folder(folder: Path) -> dict:
         "present_files": sorted(present_names),
         "missing_expected_files": sorted(EXPECTED_FILES - present_names),
         "model_artifacts": [file for file in files if file["is_model_artifact"]],
+        "security_artifacts": {
+            "pickle_files": pickle_files,
+            "executable_files": executable_files,
+            "script_files": script_files,
+            "flagged_files": pickle_files + executable_files + script_files,
+        },
     }

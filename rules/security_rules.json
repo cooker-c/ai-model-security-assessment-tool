@@ -1,64 +1,166 @@
 [
   {
+    "id": "owner_present",
+    "category": "Governance",
+    "type": "metadata_field_required",
+    "field": "owner",
+    "label": "Owner present",
+    "severity": "HIGH",
+    "finding": "Model ownership information missing.",
+    "impact": "Accountability for maintenance, approval, and incident response cannot be established.",
+    "recommendation": "Assign a responsible business or technical owner before onboarding."
+  },
+  {
+    "id": "version_present",
+    "category": "Governance",
+    "type": "metadata_field_required",
+    "field": "version",
+    "label": "Version present",
+    "severity": "MEDIUM",
+    "finding": "Model version information missing.",
+    "impact": "The organization cannot reliably track approved releases or rollback targets.",
+    "recommendation": "Provide a stable model version or release identifier."
+  },
+  {
+    "id": "license_present",
+    "category": "Governance",
+    "type": "metadata_field_required",
+    "field": "license",
+    "label": "License present",
+    "severity": "HIGH",
+    "finding": "License information missing.",
+    "impact": "Usage, redistribution, and commercial deployment rights cannot be confirmed.",
+    "recommendation": "Provide licensing information before onboarding."
+  },
+  {
     "id": "source_documented",
+    "category": "Governance",
     "type": "metadata_field_required",
     "field": "source",
     "label": "Source documented",
-    "severity": "medium",
-    "finding": "Missing source information",
-    "recommendation": "Document where the model came from"
+    "severity": "MEDIUM",
+    "finding": "Model source information missing.",
+    "impact": "The model origin cannot be reviewed for governance, trust, or supply chain risk.",
+    "recommendation": "Document the model source, provider, repository, or internal project lineage."
   },
   {
-    "id": "version_available",
-    "type": "metadata_field_required",
-    "field": "version",
-    "label": "Version available",
-    "severity": "medium",
-    "finding": "Missing model version",
-    "recommendation": "Add a model version"
-  },
-  {
-    "id": "license_available",
-    "type": "metadata_field_required",
-    "field": "license",
-    "label": "License available",
-    "severity": "high",
-    "finding": "Missing license",
-    "recommendation": "Include licensing information"
-  },
-  {
-    "id": "owner_available",
-    "type": "metadata_field_required",
-    "field": "owner",
-    "label": "Owner available",
-    "severity": "medium",
-    "finding": "Missing owner information",
-    "recommendation": "Add ownership details"
-  },
-  {
-    "id": "readme_available",
+    "id": "readme_present",
+    "category": "Documentation",
     "type": "file_required",
     "filename": "README.md",
-    "label": "README available",
-    "severity": "low",
-    "finding": "Missing README documentation",
-    "recommendation": "Add a README with model overview and usage guidance"
+    "label": "README present",
+    "severity": "LOW",
+    "finding": "README documentation missing.",
+    "impact": "Analysts and users lack a basic package overview and operating context.",
+    "recommendation": "Add a README with model purpose, expected files, and usage notes."
   },
   {
-    "id": "model_card_available",
+    "id": "model_card_present",
+    "category": "Documentation",
     "type": "file_required",
     "filename": "model_card.md",
-    "label": "Model card available",
-    "severity": "medium",
-    "finding": "Missing model card",
-    "recommendation": "Add a model card with intended use, limitations, and evaluation details"
+    "label": "Model card present",
+    "severity": "MEDIUM",
+    "finding": "Model card missing.",
+    "impact": "Intended use, limitations, evaluation details, and responsible-use boundaries are not documented.",
+    "recommendation": "Add a model card with intended use, limitations, evaluation, and safety considerations."
+  },
+  {
+    "id": "description_present",
+    "category": "Documentation",
+    "type": "metadata_or_documentation_required",
+    "field": "description",
+    "keywords": ["description", "overview", "summary"],
+    "label": "Description present",
+    "severity": "LOW",
+    "finding": "Model description missing.",
+    "impact": "The review cannot clearly establish what the model does or where it should be used.",
+    "recommendation": "Provide a concise model description in metadata, README, or model card."
+  },
+  {
+    "id": "limitations_documented",
+    "category": "Documentation",
+    "type": "documentation_keyword_required",
+    "keywords": ["limitation", "limitations", "known issues", "out of scope", "not intended"],
+    "label": "Limitations documented",
+    "severity": "MEDIUM",
+    "finding": "Model limitations are not documented.",
+    "impact": "Users may apply the model outside safe or validated operating boundaries.",
+    "recommendation": "Document model limitations, out-of-scope uses, and known failure modes."
+  },
+  {
+    "id": "trusted_source",
+    "category": "Supply Chain",
+    "type": "source_trust_required",
+    "label": "Trusted source",
+    "severity": "HIGH",
+    "finding": "Model source is not classified as trusted.",
+    "impact": "The model may require additional validation before enterprise onboarding.",
+    "recommendation": "Use a trusted provider, document internal provenance, or complete a manual supply chain review."
+  },
+  {
+    "id": "repository_documented",
+    "category": "Supply Chain",
+    "type": "metadata_field_required",
+    "field": "repository",
+    "label": "Repository documented",
+    "severity": "MEDIUM",
+    "finding": "Repository information missing.",
+    "impact": "Reviewers cannot inspect source history, release provenance, or maintainer context.",
+    "recommendation": "Provide a repository URL, model registry path, or internal artifact registry reference."
+  },
+  {
+    "id": "provenance_available",
+    "category": "Supply Chain",
+    "type": "metadata_field_required",
+    "field": "provenance",
+    "label": "Provenance available",
+    "severity": "MEDIUM",
+    "finding": "Model provenance information missing.",
+    "impact": "Training, fine-tuning, or packaging lineage cannot be validated.",
+    "recommendation": "Document provenance, including provider, training lineage, fine-tuning source, or artifact registry details."
   },
   {
     "id": "model_artifact_available",
+    "category": "Security",
     "type": "model_artifact_required",
     "label": "Model artifact available",
-    "severity": "critical",
-    "finding": "Missing model artifact",
-    "recommendation": "Include a supported model artifact such as .bin, .safetensors, .onnx, or .gguf"
+    "severity": "HIGH",
+    "finding": "No supported model artifact detected.",
+    "impact": "The package cannot be evaluated as a deployable model artifact.",
+    "recommendation": "Include a supported model artifact such as .bin, .safetensors, .onnx, or .gguf."
+  },
+  {
+    "id": "no_pickle_files",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".pkl", ".pickle"],
+    "label": "No pickle files",
+    "severity": "HIGH",
+    "finding": "Potentially unsafe pickle-based file detected.",
+    "impact": "Pickle-based files can execute code during deserialization if loaded unsafely.",
+    "recommendation": "Replace pickle artifacts with safer formats such as safetensors, ONNX, or GGUF where possible."
+  },
+  {
+    "id": "no_executable_files",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".exe", ".bat"],
+    "label": "No executable files",
+    "severity": "HIGH",
+    "finding": "Executable file detected in the model package.",
+    "impact": "Executable files increase malware and unauthorized execution risk during onboarding.",
+    "recommendation": "Remove executable files unless explicitly required and approved by security review."
+  },
+  {
+    "id": "no_suspicious_scripts",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".ps1", ".sh"],
+    "label": "No suspicious scripts",
+    "severity": "MEDIUM",
+    "finding": "Script file detected in the model package.",
+    "impact": "Scripts may alter the runtime environment, retrieve remote code, or execute unreviewed commands.",
+    "recommendation": "Remove scripts or submit them for manual review with documented purpose."
   }
 ]

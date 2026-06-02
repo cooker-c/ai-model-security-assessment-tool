@@ -7,38 +7,112 @@ def generate_markdown_report(assessment: dict) -> str:
     metadata = assessment["metadata"]
     checks = assessment["checks"]
     risk = assessment["risk"]
+    completeness = assessment["metadata_completeness"]
+    confidence = assessment["confidence"]
+    source_analysis = assessment["source_analysis"]
+    decision = assessment["decision"]
 
     model_name = metadata.get("model_name") or "Unknown"
     version = metadata.get("version") or "Unknown"
-    findings = [check["finding"] for check in checks if not check["passed"]]
-    recommendations = [check["recommendation"] for check in checks if not check["passed"]]
+    failed_checks = [check for check in checks if check["status"] == "FAIL"]
 
-    checklist_lines = [f"[{'PASS' if check['passed'] else 'FAIL'}] {check['label']}" for check in checks]
-    finding_lines = [f"- {finding}" for finding in findings] or ["- No findings"]
-    recommendation_lines = [f"- {recommendation}" for recommendation in recommendations] or ["- No recommendations"]
+    domain_lines = [
+        f"- {domain}: {risk['domain_levels'][domain]} ({score})"
+        for domain, score in risk["domain_scores"].items()
+    ]
+    checklist_lines = [
+        f"[{check['status']}] {check['category']} - {check['label']}"
+        for check in checks
+    ]
+    finding_lines = _format_findings(failed_checks)
+    recommendation_lines = _format_recommendations(failed_checks)
+    confidence_lines = [f"- {factor}" for factor in confidence["factors"]]
 
     return "\n".join(
         [
-            "# MODEL SECURITY ASSESSMENT REPORT",
+            "# AI MODEL SECURITY ONBOARDING ASSESSMENT",
             "",
+            "## Executive Summary",
             f"Model: {model_name}",
             f"Version: {version}",
+            f"Source Classification: {source_analysis['classification']}",
+            f"Metadata Completeness: {completeness['percentage']}%",
+            f"Assessment Confidence: {confidence['level']} ({confidence['score']}%)",
+            f"Overall Risk: {risk['overall_level']} ({risk['overall_score']})",
+            f"Final Onboarding Decision: {decision['decision']}",
+            "",
+            decision["rationale"],
+            "",
+            "## Risk Explanation",
+            *domain_lines,
+            "",
+            f"Source rationale: {source_analysis['reason']}",
+            "",
+            "## Assessment Confidence",
+            *confidence_lines,
             "",
             "## Checklist",
             *checklist_lines,
             "",
-            f"Risk Level: {risk['level']}",
-            f"Risk Score: {risk['score']}",
-            "",
-            "## Findings",
+            "## Findings Analysis",
             *finding_lines,
             "",
             "## Recommendations",
             *recommendation_lines,
             "",
             "## Final Decision",
-            risk["decision"],
+            decision["decision"],
             "",
+        ]
+    )
+
+
+def _format_findings(failed_checks: list[dict]) -> list[str]:
+    if not failed_checks:
+        return ["No open findings were identified."]
+
+    lines = []
+    for check in failed_checks:
+        lines.extend(
+            [
+                f"### {check['category']}: {check['label']}",
+                f"Finding: {check['finding']}",
+                f"Impact: {check['impact']}",
+                f"Evidence: {check['evidence'] or 'Not available'}",
+                f"Evidence Note: {check['evidence_snippet']['note']}",
+                _format_evidence_snippet(check["evidence_snippet"]),
+                "",
+            ]
+        )
+    return lines
+
+
+def _format_recommendations(failed_checks: list[dict]) -> list[str]:
+    if not failed_checks:
+        return ["- No recommendations. Continue normal monitoring and periodic reassessment."]
+
+    recommendations = []
+    seen = set()
+    for check in failed_checks:
+        recommendation = check["recommendation"]
+        if recommendation in seen:
+            continue
+        seen.add(recommendation)
+        recommendations.append(f"- [{check['category']}] {recommendation}")
+    return recommendations
+
+
+def _format_evidence_snippet(evidence_snippet: dict) -> str:
+    snippet = evidence_snippet.get("snippet")
+    if not snippet:
+        return "Evidence Snippet: Not available"
+
+    return "\n".join(
+        [
+            "Evidence Snippet:",
+            "```text",
+            snippet,
+            "```",
         ]
     )
 
