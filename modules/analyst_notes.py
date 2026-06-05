@@ -5,6 +5,8 @@ def generate_analyst_notes(assessment: dict) -> list[str]:
     metadata = assessment["metadata"]
     checks = assessment["checks"]
     source = assessment["source_analysis"]
+    completeness = assessment["metadata_completeness"]
+    governance_readiness = completeness.get("governance_readiness", {})
     failed = [check for check in checks if check["status"] == "FAIL"]
     passed = [check for check in checks if check["status"] == "PASS"]
 
@@ -40,6 +42,12 @@ def generate_analyst_notes(assessment: dict) -> list[str]:
     source_class = source.get("classification", "Unknown")
     source_confidence = source.get("source_confidence", "Low")
     notes.append(f"Source classification is {source_class} with {source_confidence} confidence.")
+
+    if governance_readiness.get("level") in {"Poor", "Fair"}:
+        missing = ", ".join(governance_readiness.get("critical_missing", [])) or "critical governance fields"
+        notes.append(
+            f"Although metadata completeness is {completeness.get('percentage', 0)}%, governance readiness is {governance_readiness['level']} because {missing} are missing."
+        )
 
     if failed:
         notes.append("Before onboarding, the open findings should be resolved or formally accepted by the responsible review owner.")

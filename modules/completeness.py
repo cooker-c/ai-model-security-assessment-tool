@@ -1,36 +1,27 @@
 from __future__ import annotations
 
 
-COMPLETENESS_TIERS = {
-    "required": {
-        "label": "Required",
-        "weight": 50,
-        "fields": {
-            "model_name": "Name",
-            "license": "License",
-            "source": "Source",
-            "repository": "Repository",
-        },
-    },
-    "optional": {
-        "label": "Optional",
-        "weight": 30,
-        "fields": {
-            "owner": "Owner",
-            "version": "Version or Release Identifier",
-            "description": "Description",
-            "intended_use": "Intended Use",
-        },
-    },
-    "advanced": {
-        "label": "Advanced",
-        "weight": 20,
-        "fields": {
-            "provenance": "Provenance",
-            "limitations": "Limitations",
-            "detected_model_type": "Detected Model Type",
-        },
-    },
+WEIGHTED_METADATA_FIELDS = {
+    "model_name": {"label": "Name", "weight": 2, "group": "Supporting"},
+    "owner": {"label": "Owner", "weight": 10, "group": "Critical Governance"},
+    "license": {"label": "License", "weight": 10, "group": "Critical Governance"},
+    "source": {"label": "Source", "weight": 8, "group": "Critical Governance"},
+    "version": {"label": "Version", "weight": 5, "group": "Important"},
+    "repository": {"label": "Repository", "weight": 5, "group": "Important"},
+    "provenance": {"label": "Provenance", "weight": 5, "group": "Important"},
+    "description": {"label": "Description", "weight": 2, "group": "Supporting"},
+    "intended_use": {"label": "Intended Use", "weight": 2, "group": "Supporting"},
+    "architecture": {"label": "Architecture", "weight": 1, "group": "Informational"},
+    "task": {"label": "Task", "weight": 1, "group": "Informational"},
+    "detected_model_type": {"label": "Model Type", "weight": 1, "group": "Informational"},
+}
+
+GOVERNANCE_FIELDS = {
+    "owner": "Owner",
+    "license": "License",
+    "source": "Source",
+    "repository": "Repository",
+    "provenance": "Provenance",
 }
 
 
@@ -57,46 +48,102 @@ def _has_metadata_value(metadata: dict, field: str) -> bool:
         )
     if field == "detected_model_type":
         return _has_value(metadata.get("detected_model_type"))
+    if field == "task":
+        return _has_value(metadata.get("intended_use")) or _has_value(metadata.get("raw", {}).get("config", {}).get("task"))
 
     return False
 
 
 def calculate_metadata_completeness(metadata: dict) -> dict:
-    tier_results = {}
-    weighted_score = 0
-    total_complete = 0
-    total_fields = 0
-    all_fields = {}
+    total_weight = sum(field["weight"] for field in WEIGHTED_METADATA_FIELDS.values())
+    earned_weight = 0
+    complete_count = 0
+    field_results = {}
+    weighted_fields = {}
     missing_fields = []
+    group_results = {}
 
-    for tier_name, tier in COMPLETENESS_TIERS.items():
-        fields = tier["fields"]
-        field_results = {
-            label: _has_metadata_value(metadata, field)
-            for field, label in fields.items()
-        }
-        complete_count = sum(1 for present in field_results.values() if present)
-        tier_percentage = round((complete_count / len(field_results)) * 100)
-        weighted_score += tier_percentage * tier["weight"] / 100
-        total_complete += complete_count
-        total_fields += len(field_results)
-        all_fields.update(field_results)
-        missing_fields.extend(label for label, present in field_results.items() if not present)
+    for field, config in WEIGHTED_METADATA_FIELDS.items():
+        present = _has_metadata_value(metadata, field)
+        weight = config["weight"]
+        group = config["group"]
+        if present:
+            earned_weight += weight
+            complete_count += 1
+        else:
+            missing_fields.append(config["label"])
 
-        tier_results[tier_name] = {
-            "label": tier["label"],
-            "percentage": tier_percentage,
-            "complete_fields": complete_count,
-            "total_fields": len(field_results),
-            "fields": field_results,
-            "missing_fields": [label for label, present in field_results.items() if not present],
+        field_results[config["label"]] = present
+        weighted_fields[field] = {
+            "label": config["label"],
+            "present": present,
+            "weight": weight,
+            "group": group,
         }
+        group_results.setdefault(group, {"label": group, "earned_weight": 0, "total_weight": 0, "fields": {}})
+        group_results[group]["total_weight"] += weight
+        group_results[group]["earned_weight"] += weight if present else 0
+        group_results[group]["fields"][config["label"]] = present
+
+    for group in group_results.values():
+        group["percentage"] = round((group["earned_weight"] / group["total_weight"]) * 100)
+        group["missing_fields"] = [
+            label for label, present in group["fields"].items()
+            if not present
+        ]
+
+    governance_readiness = calculate_governance_readiness(metadata)
 
     return {
-        "percentage": round(weighted_score),
-        "complete_fields": total_complete,
-        "total_fields": total_fields,
-        "fields": all_fields,
+        "percentage": round((earned_weight / total_weight) * 100),
+        "complete_fields": complete_count,
+        "total_fields": len(WEIGHTED_METADATA_FIELDS),
+        "earned_weight": earned_weight,
+        "total_weight": total_weight,
+        "fields": field_results,
+        "weighted_fields": weighted_fields,
         "missing_fields": missing_fields,
-        "tiers": tier_results,
+        "groups": group_results,
+        "tiers": group_results,
+        "governance_readiness": governance_readiness,
+    }
+
+
+def calculate_governance_readiness(metadata: dict) -> dict:
+    fields = {
+        label: _has_metadata_value(metadata, field)
+        for field, label in GOVERNANCE_FIELDS.items()
+    }
+    critical_missing = [
+        label for label in ("Owner", "License", "Source")
+        if not fields.get(label)
+    ]
+    important_missing = [
+        label for label in ("Repository", "Provenance")
+        if not fields.get(label)
+    ]
+
+    if len(critical_missing) >= 3:
+        level = "Poor"
+    elif {"Owner", "License"}.issubset(set(critical_missing)):
+        level = "Poor"
+    elif critical_missing:
+        level = "Fair"
+    elif important_missing:
+        level = "Good"
+    else:
+        level = "Excellent"
+
+    warnings = [
+        f"{field} missing"
+        for field in critical_missing
+    ]
+
+    return {
+        "level": level,
+        "fields": fields,
+        "critical_missing": critical_missing,
+        "important_missing": important_missing,
+        "warnings": warnings,
+        "eligible_for_approval": not critical_missing,
     }

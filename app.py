@@ -494,9 +494,9 @@ def _html(value: object) -> str:
 
 def _risk_class(value: object) -> str:
     lowered = str(value).lower()
-    if "high" in lowered or "reject" in lowered or "fail" in lowered:
+    if "high" in lowered or "reject" in lowered or "fail" in lowered or "poor" in lowered:
         return "danger"
-    if "medium" in lowered or "condition" in lowered or "review" in lowered or "unknown" in lowered:
+    if "medium" in lowered or "condition" in lowered or "review" in lowered or "unknown" in lowered or "fair" in lowered:
         return "warning"
     return "safe"
 
@@ -577,15 +577,13 @@ def render_summary(assessment: dict) -> None:
     confidence = assessment["confidence"]
     decision = assessment["decision"]
     source = assessment["source_analysis"]
+    readiness = completeness.get("governance_readiness", {})
 
     col1, col2, col3, col4 = st.columns(4)
     col1.markdown(_card("Model", metadata.get("model_name") or "Unknown", "safe"), unsafe_allow_html=True)
     col2.markdown(_card("Decision", decision["decision"], _risk_class(decision["decision"])), unsafe_allow_html=True)
     col3.markdown(_card("Onboarding Risk", risk["overall_level"], _risk_class(risk["overall_level"])), unsafe_allow_html=True)
-    col4.markdown(
-        _card("Completeness", f"{completeness['percentage']}%", _percent_class(completeness["percentage"])),
-        unsafe_allow_html=True,
-    )
+    col4.markdown(_card("Governance Readiness", readiness.get("level", "Unknown"), _risk_class(readiness.get("level", ""))), unsafe_allow_html=True)
 
     st.markdown(
         " ".join(
@@ -607,6 +605,7 @@ def render_overview(assessment: dict) -> None:
     confidence = assessment["confidence"]
     decision = assessment["decision"]
     source = assessment["source_analysis"]
+    readiness = completeness.get("governance_readiness", {})
 
     _section("Executive Summary")
     col1, col2, col3 = st.columns(3)
@@ -695,36 +694,60 @@ def render_overview(assessment: dict) -> None:
     ]
     st.markdown(_html_table(["Domain", "Level", "Score"], rows), unsafe_allow_html=True)
 
+    render_governance_readiness(assessment)
     render_completeness(assessment)
+
+
+def render_governance_readiness(assessment: dict) -> None:
+    readiness = assessment["metadata_completeness"].get("governance_readiness", {})
+    fields = readiness.get("fields", {})
+
+    _section("Critical Governance Fields")
+    cols = st.columns(5)
+    for index, field in enumerate(["Owner", "License", "Source", "Repository", "Provenance"]):
+        present = fields.get(field, False)
+        cols[index].markdown(
+            _card(field, "Present" if present else "Missing", "safe" if present else "danger"),
+            unsafe_allow_html=True,
+        )
+
+    st.markdown(
+        _card(
+            "Governance Readiness",
+            readiness.get("level", "Unknown"),
+            _risk_class(readiness.get("level", "")),
+            ", ".join(readiness.get("warnings", [])) or "No critical governance warnings",
+        ),
+        unsafe_allow_html=True,
+    )
 
 
 def render_completeness(assessment: dict) -> None:
     completeness = assessment["metadata_completeness"]
-    tiers = completeness.get("tiers", {})
+    groups = completeness.get("groups") or completeness.get("tiers", {})
 
     _section("Metadata Completeness")
-    if not tiers:
+    if not groups:
         st.markdown(
             _card("Overall", f"{completeness.get('percentage', 0)}%", _percent_class(completeness.get("percentage", 0))),
             unsafe_allow_html=True,
         )
         return
 
-    cols = st.columns(4)
-    tier_order = ["required", "optional", "advanced"]
-    for index, tier_name in enumerate(tier_order):
-        tier = tiers.get(tier_name, {})
-        missing = tier.get("total_fields", 0) - tier.get("complete_fields", 0)
+    cols = st.columns(5)
+    group_order = ["Critical Governance", "Important", "Supporting", "Informational"]
+    for index, group_name in enumerate(group_order):
+        group = groups.get(group_name, {})
         cols[index].markdown(
             _card(
-            tier.get("label", tier_name.title()),
-            f"{tier.get('percentage', 0)}%",
-                _percent_class(tier.get("percentage", 0)),
-                f"{tier.get('complete_fields', 0)}/{tier.get('total_fields', 0)} fields | {missing} N/A",
+                group.get("label", group_name),
+                f"{group.get('percentage', 0)}%",
+                _percent_class(group.get("percentage", 0)),
+                f"{group.get('earned_weight', 0)}/{group.get('total_weight', 0)} weighted points | {len(group.get('missing_fields', []))} missing",
             ),
             unsafe_allow_html=True,
         )
-    cols[3].markdown(
+    cols[4].markdown(
         _card("Overall", f"{completeness.get('percentage', 0)}%", _percent_class(completeness.get("percentage", 0))),
         unsafe_allow_html=True,
     )

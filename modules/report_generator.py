@@ -13,6 +13,7 @@ def generate_markdown_report(assessment: dict) -> str:
     decision = assessment["decision"]
     analyst_notes = assessment.get("analyst_notes", [])
     nist_mapping = assessment.get("nist_ai_rmf", {})
+    governance_readiness = completeness.get("governance_readiness", {})
 
     model_name = metadata.get("model_name") or "Unknown"
     version = metadata.get("version") or "Unknown"
@@ -49,6 +50,7 @@ def generate_markdown_report(assessment: dict) -> str:
             f"Source Classification Confidence: {source_analysis.get('source_confidence', 'Low')}",
             f"Publisher Reputation: {source_analysis.get('publisher_reputation', 'Unknown Publisher')}",
             f"Metadata Completeness Overall: {completeness['percentage']}%",
+            f"Governance Readiness: {governance_readiness.get('level', 'Unknown')}",
             f"Assessment Confidence: {confidence['level']} ({confidence['score']}%)",
             f"Overall Onboarding Risk: {risk['overall_level']} ({risk['overall_score']})",
             f"Final Onboarding Decision: {decision['decision']}",
@@ -76,6 +78,8 @@ def generate_markdown_report(assessment: dict) -> str:
             "## Onboarding Risk Explanation",
             *domain_lines,
             "",
+            *_format_readiness_explanation(completeness),
+            "",
             f"Publisher: {source_analysis.get('publisher') or 'Unknown'}",
             f"Source classification: {source_analysis['classification']}",
             f"Source classification confidence: {source_analysis.get('source_confidence', 'Low')}",
@@ -93,6 +97,9 @@ def generate_markdown_report(assessment: dict) -> str:
             "",
             "## Metadata Completeness",
             *completeness_lines,
+            "",
+            "## Critical Governance Fields",
+            *_format_governance_readiness(governance_readiness),
             "",
             "## Assessment Confidence",
             *confidence_lines,
@@ -182,21 +189,53 @@ def _format_model_type(metadata: dict) -> list[str]:
 
 
 def _format_completeness(completeness: dict) -> list[str]:
-    tiers = completeness.get("tiers", {})
-    if not tiers:
+    groups = completeness.get("groups") or completeness.get("tiers", {})
+    if not groups:
         return [f"Overall: {completeness.get('percentage', 0)}%"]
 
     lines = []
-    for tier_name in ["required", "optional", "advanced"]:
-        tier = tiers.get(tier_name)
-        if not tier:
+    for group_name in ["Critical Governance", "Important", "Supporting", "Informational"]:
+        group = groups.get(group_name)
+        if not group:
             continue
         lines.append(
-            f"{tier['label']}: {tier['percentage']}% "
-            f"({tier['complete_fields']}/{tier['total_fields']})"
+            f"{group['label']}: {group['percentage']}% "
+            f"({group['earned_weight']}/{group['total_weight']} weighted points)"
         )
     lines.append(f"Overall: {completeness.get('percentage', 0)}%")
     return lines
+
+
+def _format_governance_readiness(readiness: dict) -> list[str]:
+    if not readiness:
+        return ["Governance Readiness: Unknown"]
+
+    lines = []
+    fields = readiness.get("fields", {})
+    for field in ["Owner", "License", "Source", "Repository", "Provenance"]:
+        status = "Present" if fields.get(field) else "Missing"
+        lines.append(f"{field}: {status}")
+    lines.append("")
+    lines.append(f"Governance Readiness: {readiness.get('level', 'Unknown')}")
+    if readiness.get("critical_missing"):
+        lines.append("Critical Fields Missing:")
+        lines.extend(f"- {field}" for field in readiness["critical_missing"])
+    return lines
+
+
+def _format_readiness_explanation(completeness: dict) -> list[str]:
+    readiness = completeness.get("governance_readiness", {})
+    level = readiness.get("level")
+    if level not in {"Poor", "Fair"}:
+        return [f"Governance readiness is {level or 'Unknown'} based on critical onboarding fields."]
+
+    missing = ", ".join(readiness.get("critical_missing", []))
+    return [
+        f"Metadata Completeness: {completeness.get('percentage', 0)}%",
+        f"Governance Readiness: {level}",
+        "Explanation:",
+        f"Although substantial metadata may exist, critical onboarding information such as {missing or 'owner, license, or source'} is missing. Governance deficiencies prevent automatic approval despite the completeness score.",
+    ]
 
 
 def _format_metadata_sources(metadata: dict) -> list[str]:
