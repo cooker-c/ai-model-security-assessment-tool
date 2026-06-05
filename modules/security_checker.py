@@ -127,10 +127,23 @@ def run_security_checks(
             matched_files = _matching_files(scan_result, rule.get("extensions", []))
             if matched_files:
                 for file in matched_files:
-                    checks.append(_build_check(rule, "FAIL", evidence=file["name"]))
+                    checks.append(_build_check(rule, "FAIL", evidence=file.get("relative_path", file["name"])))
                 continue
             passed = True
             evidence = ", ".join(rule.get("extensions", []))
+        elif rule_type == "checksum_verification":
+            checksum_file = scan_result.get("checksum_file_found")
+            if checksum_file:
+                mismatches = scan_result.get("checksum_mismatches", [])
+                if mismatches:
+                    passed = False
+                    evidence = f"Mismatched files in {checksum_file}: " + ", ".join(mismatches)
+                else:
+                    passed = True
+                    evidence = f"All files verified against {checksum_file}"
+            else:
+                passed = True
+                evidence = "No checksum file found in model package"
 
         checks.append(_build_check(rule, "PASS" if passed else "FAIL", evidence=evidence))
 

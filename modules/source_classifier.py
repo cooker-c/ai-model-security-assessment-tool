@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 
-TRUSTED_SOURCE_KEYWORDS = {
+# Baseline default sets to fall back on if config is not available
+DEFAULT_TRUSTED_SOURCE_KEYWORDS = {
     "huggingface.co",
     "hugging face official",
     "openai",
@@ -12,7 +15,7 @@ TRUSTED_SOURCE_KEYWORDS = {
     "github.com/google",
 }
 
-TRUSTED_ORGANIZATIONS = {
+DEFAULT_TRUSTED_ORGANIZATIONS = {
     "meta",
     "meta-llama",
     "facebook",
@@ -29,7 +32,7 @@ TRUSTED_ORGANIZATIONS = {
     "stabilityai",
 }
 
-INTERNAL_SOURCE_KEYWORDS = {
+DEFAULT_INTERNAL_SOURCE_KEYWORDS = {
     "internal",
     "internal-ai-lab",
     "company",
@@ -37,13 +40,40 @@ INTERNAL_SOURCE_KEYWORDS = {
     "private-registry",
 }
 
-UNTRUSTED_SOURCE_KEYWORDS = {
+DEFAULT_UNTRUSTED_SOURCE_KEYWORDS = {
     "unknown",
     "anonymous",
     "pastebin",
     "torrent",
     "unverified",
 }
+
+
+def load_trust_config(path: Path | None = None) -> tuple[set[str], set[str], set[str], set[str]]:
+    if path is None:
+        path = Path("rules/trust_config.json")
+    if not path.is_file():
+        return (
+            DEFAULT_TRUSTED_SOURCE_KEYWORDS,
+            DEFAULT_TRUSTED_ORGANIZATIONS,
+            DEFAULT_INTERNAL_SOURCE_KEYWORDS,
+            DEFAULT_UNTRUSTED_SOURCE_KEYWORDS
+        )
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return (
+            set(data.get("trusted_source_keywords", DEFAULT_TRUSTED_SOURCE_KEYWORDS)),
+            set(data.get("trusted_organizations", DEFAULT_TRUSTED_ORGANIZATIONS)),
+            set(data.get("internal_source_keywords", DEFAULT_INTERNAL_SOURCE_KEYWORDS)),
+            set(data.get("untrusted_source_keywords", DEFAULT_UNTRUSTED_SOURCE_KEYWORDS))
+        )
+    except Exception:
+        return (
+            DEFAULT_TRUSTED_SOURCE_KEYWORDS,
+            DEFAULT_TRUSTED_ORGANIZATIONS,
+            DEFAULT_INTERNAL_SOURCE_KEYWORDS,
+            DEFAULT_UNTRUSTED_SOURCE_KEYWORDS
+        )
 
 
 def _extract_hf_namespace(value: str) -> str | None:
@@ -72,9 +102,9 @@ def _normalize_org(value: str | None) -> str:
     return (value or "").strip().lower()
 
 
-def _publisher_reputation(publisher: str | None, source_classification: str) -> str:
+def _publisher_reputation(publisher: str | None, source_classification: str, trusted_orgs: set[str]) -> str:
     normalized = _normalize_org(publisher)
-    if normalized in TRUSTED_ORGANIZATIONS:
+    if normalized in trusted_orgs:
         return "Trusted Organization"
     if source_classification == "Internal":
         return "Internal Publisher"
@@ -84,6 +114,8 @@ def _publisher_reputation(publisher: str | None, source_classification: str) -> 
 
 
 def classify_source(metadata: dict) -> dict:
+    trusted_src, trusted_orgs, internal_src, untrusted_src = load_trust_config()
+
     documentation = metadata.get("documentation", {})
     source = metadata.get("source") or metadata.get("repository") or ""
     source_text = str(source).strip()
@@ -120,22 +152,22 @@ def classify_source(metadata: dict) -> dict:
             trust_level = "Unknown"
             confidence = "High"
             reason = "No source or repository information was provided."
-    elif any(keyword in lowered for keyword in UNTRUSTED_SOURCE_KEYWORDS):
+    elif any(keyword in lowered for keyword in untrusted_src):
         source_classification = "Untrusted"
         trust_level = "Untrusted"
         confidence = "High"
         reason = "The source contains indicators commonly associated with untrusted distribution."
-    elif normalized_owner in TRUSTED_ORGANIZATIONS:
+    elif normalized_owner in trusted_orgs:
         source_classification = "Trusted"
         trust_level = "Trusted"
         confidence = "High"
         reason = "The repository owner matches a known model publisher or major AI organization."
-    elif any(keyword in lowered for keyword in TRUSTED_SOURCE_KEYWORDS):
+    elif any(keyword in lowered for keyword in trusted_src):
         source_classification = "Trusted"
         trust_level = "Trusted"
         confidence = "Medium"
         reason = "The source is hosted by a recognized model platform or verified software provider."
-    elif any(keyword in lowered for keyword in INTERNAL_SOURCE_KEYWORDS):
+    elif any(keyword in lowered for keyword in internal_src):
         source_classification = "Internal"
         trust_level = "Trusted"
         confidence = "High"
@@ -161,8 +193,8 @@ def classify_source(metadata: dict) -> dict:
         confidence = "Low"
         reason = "The source was provided but could not be classified as trusted locally."
 
-    publisher = namespace or owner or registry_namespace or (source_text if normalized_owner in TRUSTED_ORGANIZATIONS else None)
-    publisher_reputation = _publisher_reputation(publisher, source_classification)
+    publisher = namespace or owner or registry_namespace or (source_text if normalized_owner in trusted_orgs else None)
+    publisher_reputation = _publisher_reputation(publisher, source_classification, trusted_orgs)
 
     return {
         "source": source_text or None,

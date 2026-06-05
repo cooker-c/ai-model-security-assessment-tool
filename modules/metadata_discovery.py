@@ -23,6 +23,11 @@ FIELD_ALIASES = {
     "limitations": ["limitations", "known_limitations", "constraints"],
     "source_model": ["source_model", "base_model", "upstream_model", "base_model_name_or_path", "finetuned_from"],
     "provider": ["provider", "base_model_provider", "source_provider"],
+    "contact": ["contact", "maintainer_email", "email", "maintainer", "contact_info", "author_email"],
+    "data_sources": ["data_sources", "datasets", "training_data", "dataset", "data", "training_datasets"],
+    "evaluation_results": ["evaluation_results", "metrics", "eval_results", "evaluation", "eval", "results", "benchmark_results"],
+    "deployment_environment": ["deployment_environment", "environment", "deployment", "target_environment", "runtime_environment"],
+    "bias_assessment": ["bias_assessment", "bias", "fairness", "bias_analysis", "ethical_considerations"],
 }
 
 OWNER_ALIASES = [
@@ -61,6 +66,13 @@ HF_REPOSITORY_PATTERN = re.compile(
     r"https?://huggingface\.co/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)",
     re.IGNORECASE,
 )
+HF_DATASET_PATTERN = re.compile(
+    r"https?://huggingface\.co/datasets/",
+    re.IGNORECASE,
+)
+
+# Namespaces on Hugging Face that are NOT model publishers.
+_HF_NON_MODEL_NAMESPACES = {"datasets", "spaces", "docs", "blog", "papers"}
 
 FIELD_SOURCE_CONFIDENCE = {
     "metadata.json": "High",
@@ -106,8 +118,14 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
         if value is None:
             value, source = _first_structured_value(adapter_config, aliases, "adapter_config.json")
         if value is not None:
-            _set_if_missing(parsed, field_sources, field_evidence, field, value, source, f"{source}.{field}")
-            _track_candidate(candidates, field, value, source, f"{source}.{field}")
+            # If config/adapter stores a "model_name" that looks like a base-model
+            # reference (org/model) rather than a display name, demote it so the
+            # README heading can win later.
+            if field == "model_name" and isinstance(value, str) and "/" in value:
+                _track_candidate(candidates, field, value, source, f"{source}.{field}")
+            else:
+                _set_if_missing(parsed, field_sources, field_evidence, field, value, source, f"{source}.{field}")
+                _track_candidate(candidates, field, value, source, f"{source}.{field}")
         else:
             parsed[field] = None
 
@@ -125,6 +143,18 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
     _track_candidate(candidates, "source_model", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
     _set_if_missing(parsed, field_sources, field_evidence, "provenance", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
     _track_candidate(candidates, "provenance", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
+
+    # Extract new fields from YAML front matter if present
+    for yaml_field, metadata_field in [
+        ("contact", "contact"), ("email", "contact"), ("maintainer", "contact"),
+        ("datasets", "data_sources"), ("data_sources", "data_sources"),
+        ("metrics", "evaluation_results"), ("evaluation_results", "evaluation_results"),
+        ("environment", "deployment_environment"), ("deployment_environment", "deployment_environment"),
+        ("bias", "bias_assessment"), ("bias_assessment", "bias_assessment")
+    ]:
+        if readme_yaml.get(yaml_field):
+            _set_if_missing(parsed, field_sources, field_evidence, metadata_field, readme_yaml[yaml_field], "README.md YAML front matter", f"README.md YAML front matter: {yaml_field}")
+            _track_candidate(candidates, metadata_field, readme_yaml[yaml_field], "README.md YAML front matter", f"README.md YAML front matter: {yaml_field}")
     _set_if_missing(parsed, field_sources, field_evidence, "repository", hf_repository, "README.md", "Hugging Face URL in documentation")
     _track_candidate(candidates, "repository", hf_repository, "README.md", "Hugging Face URL in documentation")
     _set_if_missing(parsed, field_sources, field_evidence, "source", hf_repository or readme_yaml.get("source"), "README.md", "Source URL in documentation")
@@ -384,19 +414,33 @@ def _clean_extracted_value(value: str) -> str:
 
 
 def _extract_hf_repository(text: str) -> str | None:
-    match = HF_REPOSITORY_PATTERN.search(text)
-    if not match:
-        return None
-    return f"https://huggingface.co/{match.group(1)}"
+    """Find the first HuggingFace *model* repository URL in *text*.
+
+    Dataset, spaces, and other non-model URLs are deliberately skipped.
+    """
+    for match in HF_REPOSITORY_PATTERN.finditer(text):
+        url = f"https://huggingface.co/{match.group(1)}"
+        # Skip dataset / spaces / non-model namespaces
+        if HF_DATASET_PATTERN.match(url):
+            continue
+        namespace = match.group(1).split("/", 1)[0].lower()
+        if namespace in _HF_NON_MODEL_NAMESPACES:
+            continue
+        return url
+    return None
 
 
 def _repository_slug(repository: str | None) -> str | None:
     if not repository:
         return None
     match = HF_REPOSITORY_PATTERN.search(repository)
-    if match:
-        return match.group(1)
-    return None
+    if not match:
+        return None
+    slug = match.group(1)
+    namespace = slug.split("/", 1)[0].lower()
+    if namespace in _HF_NON_MODEL_NAMESPACES:
+        return None
+    return slug
 
 
 def _track_candidate(
@@ -519,6 +563,7 @@ def _detect_model_type(config: dict[str, Any], readme_yaml: dict[str, str], comb
         architectures = [architectures]
     architecture_text = " ".join(str(architecture).lower() for architecture in architectures)
     pipeline_tag = str(readme_yaml.get("pipeline_tag") or task or "").lower()
+    library_name = str(readme_yaml.get("library_name") or config.get("library_name") or "").lower()
     file_text = " ".join(file.get("name", "").lower() for file in scan_result.get("files", []))
     docs = combined_docs.lower()
     evidence = []
@@ -532,27 +577,76 @@ def _detect_model_type(config: dict[str, Any], readme_yaml: dict[str, str], comb
     if pipeline_tag:
         evidence.append(f"pipeline_tag={pipeline_tag}")
 
-    combined = " ".join([model_type, task, architecture_text, pipeline_tag, file_text, docs])
-    detected = "Unknown"
-    is_llm = any(keyword in combined for keyword in ["causallm", "conditionalgeneration", "text-generation", "text generation", "chat", "llm", "qwen", "llama", "mistral", "gemma"])
+    # Separate structured signals (high-confidence) from prose text (low-confidence).
+    # Structured = architecture class names, pipeline_tag, model_type, library_name.
+    # Prose = full README text — matches here are noisy and should not override structured signals.
+    structured = " ".join([model_type, task, architecture_text, pipeline_tag, library_name])
+    prose = " ".join([file_text, docs])
 
-    if ("scheduler" in combined and "transformer" in combined and "vae" in combined) or any(keyword in combined for keyword in ["text-to-video", "text to video", "video diffusion"]):
+    detected = "Unknown"
+
+    # --- Priority 1: Diffusion family (unambiguous structured signals) ---
+    if ("scheduler" in structured and "transformer" in structured and "vae" in structured) or any(
+        keyword in structured for keyword in ["text-to-video", "text to video", "video diffusion"]
+    ):
         detected = "Text-to-Video Model"
-    elif any(keyword in combined for keyword in ["diffusion", "stable-diffusion", "unet", "vae"]):
+    elif any(keyword in structured for keyword in ["diffusion", "stable-diffusion", "unet"]):
         detected = "Diffusion Model"
-    elif any(keyword in combined for keyword in ["embedding", "sentence-transformers", "sentence_transformers", "feature-extraction"]):
-        detected = "Embedding Model"
-    elif is_llm or ("transformer" in combined and any(keyword in combined for keyword in ["generation", "language", "causal"])):
+    elif "diffusion" in prose and "vae" in prose:
+        detected = "Diffusion Model"
+
+    # --- Priority 2: LLM (check BEFORE embedding — many LLM READMEs mention "embedding" in passing) ---
+    elif any(keyword in structured for keyword in [
+        "causallm", "conditionalgeneration", "text-generation", "text generation",
+        "conversational", "chat", "causal",
+    ]):
         detected = "Large Language Model"
-    elif any(keyword in combined for keyword in ["audio", "speech", "whisper", "wav2vec", "text-to-speech"]):
+    elif any(keyword in structured for keyword in ["llm", "qwen", "llama", "mistral", "gemma", "gpt", "phi"]):
+        detected = "Large Language Model"
+    elif "transformer" in structured and any(keyword in structured for keyword in ["generation", "language"]):
+        detected = "Large Language Model"
+
+    # --- Priority 3: Embedding model — only on structured signals, not prose ---
+    elif any(keyword in structured for keyword in [
+        "feature-extraction", "sentence-transformers", "sentence_transformers",
+    ]):
+        detected = "Embedding Model"
+    elif library_name in ("sentence-transformers", "sentence_transformers"):
+        detected = "Embedding Model"
+
+    # --- Priority 4: Audio ---
+    elif any(keyword in structured for keyword in ["audio", "speech", "whisper", "wav2vec", "text-to-speech"]):
         detected = "Audio Model"
-    elif any(keyword in combined for keyword in ["vision", "image-classification", "object-detection", "clip", "vit"]):
+
+    # --- Priority 5: Vision ---
+    elif any(keyword in structured for keyword in [
+        "vision", "image-classification", "object-detection", "clip", "vit",
+        "image-to-text", "image-segmentation",
+    ]):
         detected = "Vision Model"
+
+    # --- Priority 6: Classification (e.g. text-classification fine-tunes) ---
+    elif any(keyword in structured for keyword in ["text-classification", "token-classification", "ner"]):
+        detected = "Classification Model"
+
+    # --- Fallback: prose-based detection (low confidence) ---
+    elif any(keyword in prose for keyword in ["causallm", "text-generation", "chat model", "language model"]):
+        detected = "Large Language Model"
+    elif any(keyword in prose for keyword in ["embedding model", "sentence encoder", "feature extraction"]):
+        detected = "Embedding Model"
 
     structured_signals = bool(model_type or task or architectures or pipeline_tag)
     confidence = "Low"
     if detected != "Unknown":
-        confidence = "High" if structured_signals and not (detected == "Large Language Model" and "transformer" in combined and "generation" in combined) else "Medium"
+        if structured_signals and any(keyword in structured for keyword in [
+            "causallm", "text-generation", "diffusion", "feature-extraction",
+            "text-classification", "speech", "image-classification",
+        ]):
+            confidence = "High"
+        elif structured_signals:
+            confidence = "Medium"
+        else:
+            confidence = "Low"
 
     return {
         "type": detected,

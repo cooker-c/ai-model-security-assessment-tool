@@ -1,0 +1,5 @@
+{
+  "config.json": "779942ebb16708036af3626823520ad296c3b78c42d5a1dababbdfc2dc496a09",
+  "metadata.json": "69443f07ccf9f3c32098d5f9cedaa02bf1b2e6197ba962451419a6ce8cc9f716",
+  "model.safetensors": "wrong_hash_value_to_test_failure"
+}

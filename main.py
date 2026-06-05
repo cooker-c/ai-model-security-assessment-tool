@@ -19,11 +19,25 @@ from modules.security_checker import load_rules, run_security_checks
 from modules.source_classifier import classify_source
 
 
-def assess_model(model_folder: str | Path) -> dict:
+from modules.source_verifier import verify_source_url
+
+
+def assess_model(model_folder: str | Path, *, verify_sources: bool = False) -> dict:
     folder = Path(model_folder)
     scan_result = scan_model_folder(folder)
     metadata = parse_model_metadata(folder, scan_result)
     source_analysis = classify_source(metadata)
+
+    if verify_sources:
+        url = source_analysis.get("source") or metadata.get("repository") or metadata.get("source")
+        source_analysis["verification"] = verify_source_url(url)
+    else:
+        source_analysis["verification"] = {
+            "reachable": False,
+            "status": "Skipped (offline mode)",
+            "http_code": None
+        }
+
     completeness = calculate_metadata_completeness(metadata)
     confidence = calculate_assessment_confidence(metadata, completeness, source_analysis)
     rules = load_rules(Path("rules/security_rules.json"))
@@ -86,9 +100,14 @@ def main() -> None:
         default="markdown",
         help="Output format: markdown (default) or json.",
     )
+    parser.add_argument(
+        "--verify-sources",
+        action="store_true",
+        help="Perform live HTTP verification of Hugging Face repository URLs."
+    )
     args = parser.parse_args()
 
-    assessment = assess_model(args.model_folder)
+    assessment = assess_model(args.model_folder, verify_sources=args.verify_sources)
 
     if args.format == "json":
         print(json.dumps(_serialize_assessment(assessment), indent=2))

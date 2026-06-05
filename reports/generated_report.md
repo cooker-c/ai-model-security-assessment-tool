@@ -8,12 +8,13 @@ Version: 1.2
 Source Classification: Internal
 Source Classification Confidence: High
 Publisher Reputation: Internal Publisher
-Metadata Completeness Overall: 73%
-Assessment Confidence: High Confidence (83%)
+Metadata Completeness Overall: 39%
+Governance Readiness: Poor
+Assessment Confidence: Medium Confidence (68%)
 Overall Onboarding Risk: Medium (11)
-Final Onboarding Decision: Approved With Conditions
+Final Onboarding Decision: Requires Security Review
 
-The model can proceed if the documented gaps are remediated before production use.
+Although metadata may exist, both ownership and licensing are missing, preventing automatic onboarding approval.
 
 ## Assessment Scope
 Evaluated:
@@ -39,6 +40,11 @@ This onboarding assessment evaluates model package readiness and governance evid
 - Supply Chain: Medium (3)
 - Security: Low (0)
 
+Metadata Completeness: 39%
+Governance Readiness: Poor
+Explanation:
+Although substantial metadata may exist, critical onboarding information such as Owner, License, Contact is missing. Governance deficiencies prevent automatic approval despite the completeness score.
+
 Publisher: internal-ai-lab
 Source classification: Internal
 Source classification confidence: High
@@ -49,17 +55,28 @@ Source rationale: The source appears to be an internal organization or private m
 - The model includes version information, README documentation, model card evidence.
 - However, high-priority gaps remain around license present.
 - Source classification is Internal with High confidence.
+- Although metadata completeness is 39%, governance readiness is Poor because Owner, License, Contact are missing.
 - Before onboarding, the open findings should be resolved or formally accepted by the responsible review owner.
 
 ## NIST AI RMF Alignment
-Govern: ~ Partial
-- Ownership, licensing, source, and version controls were reviewed.
-Map: ✓ Pass
-- Intended use, description, source, and documentation context were reviewed.
-Measure: ~ Partial
-- Weighted domain scoring and artifact checks were performed.
-Manage: ✓ Pass
-- An onboarding decision and remediation recommendations were generated.
+- **GOVERN 1.1 (Ownership)**: ✗ Gap
+  - Model owner information is missing.
+- **GOVERN 4.1 (License/Rights)**: ✗ Gap
+  - Model licensing is missing or unverified.
+- **GOVERN 6.1 (Supply Chain)**: ✓ Pass
+  - Supply chain origin is from a trusted publisher and repository is documented.
+- **MAP 1.1 (Intended Use)**: ✓ Pass
+  - Intended use is documented.
+- **MAP 2.1 (Context & Limitations)**: ✓ Pass
+  - Model capabilities, description, and limitations are fully documented.
+- **MEASURE 1.1 (Artifact Integrity)**: ✓ Pass
+  - Deployable artifacts are present and checksums match.
+- **MEASURE 2.5 (Bias Documentation)**: ~ Partial
+  - Responsible AI/bias documentation is missing.
+- **MANAGE 1.3 (Onboarding Decision)**: ~ Partial
+  - Onboarding review completed with status: Requires Security Review.
+- **MANAGE 4.1 (Incident Contact)**: ✗ Gap
+  - No incident response or maintainer contact defined.
 
 ## Model Type Detection
 Detected Type: Large Language Model
@@ -70,13 +87,27 @@ Evidence:
 - pipeline_tag=customer support response generation
 
 ## Metadata Completeness
-Required: 75% (3/4)
-Optional: 75% (3/4)
-Advanced: 67% (2/3)
-Overall: 73%
+Critical Governance: 24% (8/33 weighted points)
+Important: 40% (10/25 weighted points)
+Supporting: 75% (6/8 weighted points)
+Informational: 100% (3/3 weighted points)
+Overall: 39%
+
+## Critical Governance Fields
+Owner: Missing
+License: Missing
+Source: Present
+Repository: Present
+Provenance: Missing
+
+Governance Readiness: Poor
+Critical Fields Missing:
+- Owner
+- License
+- Contact
 
 ## Assessment Confidence
-- Metadata is partially complete.
+- Metadata has major gaps.
 - README and model card evidence are available.
 - Source is classified as an internal publisher or registry.
 - Publisher reputation: Internal Publisher.
@@ -136,9 +167,16 @@ Version:
 [PASS] Security - No pickle files
 [PASS] Security - No executable files
 [PASS] Security - No suspicious scripts
+[PASS] Security - No native shared libraries
+[PASS] Security - No JavaScript or TypeScript files
+[PASS] Security - No server-side script files
+[PASS] Security - No Python wheel files
+[PASS] Security - No nested archives
+[PASS] Security - SHA-256 checksums verified
 
 ## Findings Analysis
-### Governance: Owner present
+### Governance: Model ownership information missing.
+Requirement: Owner present
 Finding: Model ownership information missing.
 Severity: Medium
 Business Impact: Accountability for maintenance, approval, and incident response cannot be established.
@@ -168,7 +206,8 @@ Evidence Snippet:
 5: It includes partial metadata so the first report can show both passed and failed checks.
 ```
 
-### Governance: License present
+### Governance: License information missing.
+Requirement: License present
 Finding: License information missing.
 Severity: High
 Business Impact: Usage, redistribution, and commercial deployment rights cannot be confirmed.
@@ -198,7 +237,8 @@ Evidence Snippet:
 5: It includes partial metadata so the first report can show both passed and failed checks.
 ```
 
-### Supply Chain: Provenance available
+### Supply Chain: Model provenance information missing.
+Requirement: Provenance available
 Finding: Model provenance information missing.
 Severity: Medium
 Business Impact: Training, fine-tuning, or packaging lineage cannot be validated.
@@ -232,4 +272,4 @@ Evidence Snippet:
 - [Supply Chain] Document provenance, including provider, training lineage, fine-tuning source, or artifact registry details.
 
 ## Final Decision
-Approved With Conditions
+Requires Security Review

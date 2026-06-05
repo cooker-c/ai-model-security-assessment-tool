@@ -131,7 +131,8 @@ def _format_findings(failed_checks: list[dict]) -> list[str]:
     for check in failed_checks:
         lines.extend(
             [
-                f"### {check['category']}: {check['label']}",
+                f"### {check['category']}: {check['finding']}",
+                f"Requirement: {check['label']}",
                 f"Finding: {check['finding']}",
                 f"Severity: {_display_severity(check['severity'])}",
                 f"Business Impact: {check['impact']}",
@@ -164,12 +165,11 @@ def _format_nist_mapping(mapping: dict) -> list[str]:
         return ["- NIST AI RMF mapping was not generated."]
 
     lines = []
-    for function_name in ["Govern", "Map", "Measure", "Manage"]:
-        item = mapping.get(function_name, {})
+    for subcategory, item in mapping.items():
         status = item.get("status", "Partial")
         mark = "✓" if status == "Pass" else "~" if status == "Partial" else "✗"
-        lines.append(f"{function_name}: {mark} {status}")
-        lines.append(f"- {item.get('evidence', 'No evidence available.')}")
+        lines.append(f"- **{subcategory}**: {mark} {status}")
+        lines.append(f"  - {item.get('evidence', 'No evidence available.')}")
     return lines
 
 

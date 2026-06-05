@@ -163,5 +163,70 @@
     "finding": "Script file detected in the model package.",
     "impact": "Scripts may alter the runtime environment, retrieve remote code, or execute unreviewed commands.",
     "recommendation": "Remove scripts or submit them for manual review with documented purpose."
+  },
+  {
+    "id": "no_native_shared_libraries",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".dll", ".so", ".dylib"],
+    "label": "No native shared libraries",
+    "severity": "HIGH",
+    "finding": "Native shared library file detected in the model package.",
+    "impact": "Shared libraries can run arbitrary native code with the permissions of the loader.",
+    "recommendation": "Remove native shared libraries from the package."
+  },
+  {
+    "id": "no_post_processing_scripts",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".js", ".ts"],
+    "label": "No JavaScript or TypeScript files",
+    "severity": "MEDIUM",
+    "finding": "JavaScript or TypeScript scripting file detected.",
+    "impact": "Script files can be executed as post-processors or during model usage, presenting script execution risks.",
+    "recommendation": "Remove JavaScript/TypeScript files unless required and sandboxed."
+  },
+  {
+    "id": "no_server_scripts",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".php", ".rb", ".pl"],
+    "label": "No server-side script files",
+    "severity": "MEDIUM",
+    "finding": "Server-side scripting file detected.",
+    "impact": "Script files increase execution risk and surface area for remote execution.",
+    "recommendation": "Remove scripting files."
+  },
+  {
+    "id": "no_python_wheels",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".whl"],
+    "label": "No Python wheel files",
+    "severity": "HIGH",
+    "finding": "Python wheel package file detected.",
+    "impact": "Wheel files can install arbitrary Python packages or run execution blocks during installation.",
+    "recommendation": "Remove wheel files from the model folder package."
+  },
+  {
+    "id": "no_nested_archives",
+    "category": "Security",
+    "type": "forbidden_extension",
+    "extensions": [".zip", ".tar.gz", ".tgz", ".gz"],
+    "label": "No nested archives",
+    "severity": "HIGH",
+    "finding": "Nested archive file detected.",
+    "impact": "Nested archives can hide malicious files and evade direct model file scans.",
+    "recommendation": "Unpack archives or remove them from the package."
+  },
+  {
+    "id": "checksums_match",
+    "category": "Security",
+    "type": "checksum_verification",
+    "label": "SHA-256 checksums verified",
+    "severity": "CRITICAL",
+    "finding": "SHA-256 checksum mismatch detected in the package.",
+    "impact": "Mismatched file checksums indicate model files may have been tampered with or corrupted.",
+    "recommendation": "Verify the source of the model package and re-download or request correct files."
   }
 ]

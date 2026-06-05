@@ -14,6 +14,11 @@ WEIGHTED_METADATA_FIELDS = {
     "architecture": {"label": "Architecture", "weight": 1, "group": "Informational"},
     "task": {"label": "Task", "weight": 1, "group": "Informational"},
     "detected_model_type": {"label": "Model Type", "weight": 1, "group": "Informational"},
+    "contact": {"label": "Contact", "weight": 5, "group": "Critical Governance"},
+    "data_sources": {"label": "Data Sources", "weight": 4, "group": "Important"},
+    "evaluation_results": {"label": "Evaluation Results", "weight": 3, "group": "Important"},
+    "deployment_environment": {"label": "Deployment Environment", "weight": 2, "group": "Supporting"},
+    "bias_assessment": {"label": "Bias Assessment", "weight": 3, "group": "Important"},
 }
 
 GOVERNANCE_FIELDS = {
@@ -22,6 +27,7 @@ GOVERNANCE_FIELDS = {
     "source": "Source",
     "repository": "Repository",
     "provenance": "Provenance",
+    "contact": "Contact",
 }
 
 
@@ -50,6 +56,31 @@ def _has_metadata_value(metadata: dict, field: str) -> bool:
         return _has_value(metadata.get("detected_model_type"))
     if field == "task":
         return _has_value(metadata.get("intended_use")) or _has_value(metadata.get("raw", {}).get("config", {}).get("task"))
+    if field == "contact":
+        return any(
+            keyword in combined_text
+            for keyword in ["contact", "email", "maintainer", "mailto:", "reach out", "author"]
+        )
+    if field == "data_sources":
+        return any(
+            keyword in combined_text
+            for keyword in ["dataset", "datasets", "training data", "data source", "data lineage"]
+        )
+    if field == "evaluation_results":
+        return any(
+            keyword in combined_text
+            for keyword in ["eval", "evaluation", "benchmark", "accuracy", "f1", "loss", "results"]
+        )
+    if field == "deployment_environment":
+        return any(
+            keyword in combined_text
+            for keyword in ["deploy", "deployment", "environment", "runtime", "requirements"]
+        )
+    if field == "bias_assessment":
+        return any(
+            keyword in combined_text
+            for keyword in ["bias", "fairness", "ethical", "toxicity", "discrimination"]
+        )
 
     return False
 
@@ -115,7 +146,7 @@ def calculate_governance_readiness(metadata: dict) -> dict:
         for field, label in GOVERNANCE_FIELDS.items()
     }
     critical_missing = [
-        label for label in ("Owner", "License", "Source")
+        label for label in ("Owner", "License", "Source", "Contact")
         if not fields.get(label)
     ]
     important_missing = [

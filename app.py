@@ -5,6 +5,7 @@ import html
 import importlib
 import zipfile
 from pathlib import Path
+from typing import Sequence
 
 import streamlit as st
 
@@ -42,7 +43,9 @@ def apply_page_styles() -> None:
             --surface-2: #0f141d;
             --border: #1e2736;
             --cyan: #00d4ff;
+            --orange: #f97316;
             --amber: #f59e0b;
+            --yellow: #eab308;
             --red: #ef4444;
             --green: #22c55e;
             --text: #e2e8f0;
@@ -127,8 +130,10 @@ def apply_page_styles() -> None:
             box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.2);
         }
 
-        .accent-safe { border-left: 3px solid var(--cyan) !important; }
-        .accent-warning { border-left: 3px solid var(--amber) !important; }
+        .accent-safe { border-left: 3px solid var(--green) !important; }
+        .accent-warning { border-left: 3px solid var(--yellow) !important; }
+        .accent-high { border-left: 3px solid var(--orange) !important; }
+        .accent-critical,
         .accent-danger { border-left: 3px solid var(--red) !important; }
         .accent-neutral { border-left: 3px solid var(--border) !important; }
 
@@ -206,6 +211,10 @@ def apply_page_styles() -> None:
             font-family: 'IBM Plex Mono', monospace;
             line-height: 1.45;
             width: fit-content;
+            white-space: nowrap;
+            word-break: normal;
+            overflow-wrap: normal;
+            flex: 0 0 auto;
         }
 
         .cyber-chip {
@@ -214,8 +223,10 @@ def apply_page_styles() -> None:
             background: rgba(255, 255, 255, 0.03);
         }
 
-        .safe { color: var(--cyan) !important; border-color: rgba(0, 212, 255, 0.35) !important; background: rgba(0, 212, 255, 0.08) !important; }
-        .warning { color: var(--amber) !important; border-color: rgba(245, 158, 11, 0.35) !important; background: rgba(245, 158, 11, 0.09) !important; }
+        .safe { color: var(--green) !important; border-color: rgba(34, 197, 94, 0.35) !important; background: rgba(34, 197, 94, 0.09) !important; }
+        .warning { color: var(--yellow) !important; border-color: rgba(234, 179, 8, 0.35) !important; background: rgba(234, 179, 8, 0.09) !important; }
+        .high { color: var(--orange) !important; border-color: rgba(249, 115, 22, 0.35) !important; background: rgba(249, 115, 22, 0.09) !important; }
+        .critical,
         .danger { color: var(--red) !important; border-color: rgba(239, 68, 68, 0.35) !important; background: rgba(239, 68, 68, 0.09) !important; }
         .neutral { color: var(--muted) !important; border-color: var(--border) !important; background: rgba(100, 116, 139, 0.08) !important; }
 
@@ -285,8 +296,10 @@ def apply_page_styles() -> None:
             border-radius: 999px;
         }
 
-        .score-fill.safe { background: var(--cyan) !important; }
-        .score-fill.warning { background: var(--amber) !important; }
+        .score-fill.safe { background: var(--green) !important; }
+        .score-fill.warning { background: var(--yellow) !important; }
+        .score-fill.high { background: var(--orange) !important; }
+        .score-fill.critical,
         .score-fill.danger { background: var(--red) !important; }
 
         div[data-testid="stTabs"] [role="tablist"] {
@@ -468,8 +481,100 @@ def _has_model_files(folder: Path) -> bool:
 
 
 def _clear_assessment_state() -> None:
-    for key in ("last_assessment", "last_report", "last_model_path", "assessment_schema_version"):
+    for key in (
+        "last_assessment",
+        "last_report",
+        "last_model_path",
+        "assessment_schema_version",
+        "ai_summary",
+        "ai_summary_report_hash",
+    ):
         st.session_state.pop(key, None)
+
+
+def load_nvidia_api_key() -> str | None:
+    # 1. Try streamlit secrets
+    try:
+        if "NVIDIA_API_KEY" in st.secrets:
+            return st.secrets["NVIDIA_API_KEY"]
+    except Exception:
+        pass
+
+    # 2. Try environment variables
+    import os
+    if os.environ.get("NVIDIA_API_KEY"):
+        return os.environ.get("NVIDIA_API_KEY")
+
+    # 3. Try reading .env file manually
+    env_path = Path(".env")
+    if env_path.exists():
+        try:
+            for line in env_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    if k.strip() == "NVIDIA_API_KEY":
+                        return v.strip().strip("'\"")
+        except Exception:
+            pass
+
+    return None
+
+
+def call_nvidia_nim_api(report_markdown: str, api_key: str) -> str:
+    import requests
+    invoke_url = "https://integrate.api.nvidia.com/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    
+    primary_model = "mistralai/ministral-14b-instruct-2512"
+    fallback_model = "mistralai/mistral-large-3-675b-instruct-2512"
+    
+    payload = {
+        "model": primary_model,
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "You are a security analyst assistant. Given an AI model security onboarding assessment report, "
+                    "write a concise executive summary (5-8 sentences) covering: what the model is and who published it, "
+                    "the onboarding decision and why, the most critical findings, and what must be resolved before "
+                    "production use. Be direct, plain English, no bullet points."
+                )
+            },
+            {
+                "role": "user",
+                "content": report_markdown
+            }
+        ],
+        "max_tokens": 2048,
+        "temperature": 0.15,
+        "stream": False
+    }
+    
+    try:
+        # Try primary model (ministral-14b-instruct-2512) with 30-second timeout
+        response = requests.post(invoke_url, headers=headers, json=payload, timeout=30)
+        if response.status_code == 200:
+            return response.json()["choices"][0]["message"]["content"]
+        else:
+            raise ValueError(f"Status {response.status_code}: {response.text}")
+    except Exception as primary_error:
+        print(f"Primary model {primary_model} failed/timed out: {primary_error}")
+        # Try fallback model (mistral-large-3-675b) with 15-second timeout
+        payload["model"] = fallback_model
+        try:
+            response = requests.post(invoke_url, headers=headers, json=payload, timeout=15)
+            if response.status_code == 200:
+                return response.json()["choices"][0]["message"]["content"]
+            else:
+                raise ValueError(f"Status {response.status_code}: {response.text}")
+        except Exception as fallback_error:
+            raise ValueError(
+                f"Both primary model ({primary_error}) and fallback model ({fallback_error}) failed."
+            )
 
 
 def _invalidate_stale_assessment(model_path: Path | None) -> None:
@@ -488,17 +593,47 @@ def _status_text(passed: bool) -> str:
     return "PASS" if passed else "FAIL"
 
 
+def _report_signature(report_markdown: str) -> str:
+    return hashlib.sha256(report_markdown.encode("utf-8")).hexdigest()
+
+
+def _sync_ai_summary_state(report_markdown: str) -> str:
+    report_signature = _report_signature(report_markdown)
+    current_signature = st.session_state.get("ai_summary_report_hash")
+
+    if current_signature != report_signature:
+        st.session_state.pop("ai_summary", None)
+
+    st.session_state["ai_summary_report_hash"] = report_signature
+    return report_signature
+
+
 def _html(value: object) -> str:
     return html.escape("" if value is None else str(value))
 
 
 def _risk_class(value: object) -> str:
     lowered = str(value).lower()
-    if "high" in lowered or "reject" in lowered or "fail" in lowered or "poor" in lowered:
-        return "danger"
-    if "medium" in lowered or "condition" in lowered or "review" in lowered or "unknown" in lowered or "fair" in lowered:
+    if not lowered or lowered == "none":
+        return "neutral"
+
+    if "confidence" in lowered:
+        if "high" in lowered or "strong" in lowered or "good" in lowered:
+            return "safe"
+        if "medium" in lowered or "moderate" in lowered:
+            return "warning"
+        if "low" in lowered or "weak" in lowered:
+            return "critical"
+
+    if "critical" in lowered or "reject" in lowered or "fail" in lowered or "poor" in lowered or "severe" in lowered:
+        return "critical"
+    if "high" in lowered or "warning" in lowered or "elevated" in lowered:
+        return "high"
+    if "medium" in lowered or "condition" in lowered or "review" in lowered or "unknown" in lowered or "fair" in lowered or "partial" in lowered or "moderate" in lowered:
         return "warning"
-    return "safe"
+    if "low" in lowered or "pass" in lowered or "approved" in lowered or "trusted" in lowered or "excellent" in lowered or "good" in lowered or "secure" in lowered or "safe" in lowered or "strong" in lowered or "present" in lowered:
+        return "safe"
+    return "neutral"
 
 
 def _percent_class(value: int | float) -> str:
@@ -506,7 +641,9 @@ def _percent_class(value: int | float) -> str:
         return "safe"
     if value >= 50:
         return "warning"
-    return "danger"
+    if value >= 25:
+        return "high"
+    return "critical"
 
 
 def _severity_rank(check: dict) -> int:
@@ -556,7 +693,7 @@ def _progress_bar(value: int | float, variant: str | None = None) -> str:
     )
 
 
-def _html_table(headers: list[str], rows: list[list[object]]) -> str:
+def _html_table(headers: list[str], rows: Sequence[Sequence[object]]) -> str:
     header_html = "".join(f"<th>{_html(header)}</th>" for header in headers)
     row_html = []
     for row in rows:
@@ -598,7 +735,7 @@ def render_summary(assessment: dict) -> None:
     )
 
 
-def render_overview(assessment: dict) -> None:
+def render_overview(assessment: dict, report_markdown: str) -> None:
     metadata = assessment["metadata"]
     risk = assessment["risk"]
     completeness = assessment["metadata_completeness"]
@@ -621,6 +758,37 @@ def render_overview(assessment: dict) -> None:
 
     st.markdown(f'<div class="quote-block">{_html(decision["rationale"])}</div>', unsafe_allow_html=True)
 
+    _section("AI Executive Summary (Mistral Large)")
+    api_key = load_nvidia_api_key()
+    if not api_key:
+        st.warning("NVIDIA_API_KEY is not configured in st.secrets, .env, or environment variables.")
+    else:
+        report_signature = _sync_ai_summary_state(report_markdown)
+        summary_generated_for_report = (
+            st.session_state.get("ai_summary_report_hash") == report_signature
+            and "ai_summary" in st.session_state
+        )
+        col_btn, _ = st.columns([1, 2])
+        with col_btn:
+            if st.button("Generate AI Summary", key="btn_generate_ai_summary", disabled=summary_generated_for_report):
+                with st.spinner("Generating AI Summary..."):
+                    try:
+                        summary = call_nvidia_nim_api(report_markdown, api_key)
+                        st.session_state["ai_summary"] = summary
+                        st.session_state["ai_summary_report_hash"] = report_signature
+                    except Exception as e:
+                        st.error(f"Error generating AI Summary: {e}")
+        if summary_generated_for_report:
+            st.caption("AI summary already generated for this report.")
+        
+        if "ai_summary" in st.session_state:
+            st.markdown(
+                f'<div class="quote-block" style="border-left-color: var(--cyan); background: rgba(0, 212, 255, 0.04);">'
+                f'{st.session_state["ai_summary"]}'
+                f'</div>',
+                unsafe_allow_html=True
+            )
+
     _section("Model Snapshot")
     left, right = st.columns(2)
     with left:
@@ -631,6 +799,17 @@ def render_overview(assessment: dict) -> None:
     with right:
         st.markdown(f'<p class="detail-line"><strong>Source Class:</strong> {source.get("classification") or "Unknown"}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>Source Confidence:</strong> {source.get("source_confidence") or "Low"}</p>', unsafe_allow_html=True)
+        verification = source.get("verification", {})
+        if verification:
+            status = verification.get("status", "Unknown")
+            if verification.get("reachable"):
+                variant = "safe"
+            elif "Skipped" in status or "offline" in status.lower():
+                variant = "neutral"
+            else:
+                variant = "danger"
+            verify_badge = _badge(status, variant)
+            st.markdown(f'<p class="detail-line"><strong>Source Verification:</strong> {verify_badge}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>Publisher Reputation:</strong> {source.get("publisher_reputation") or "Unknown Publisher"}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>Publisher:</strong> {source.get("publisher") or "Unknown"}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>License:</strong> {metadata.get("license") or "Unknown"}</p>', unsafe_allow_html=True)
@@ -804,8 +983,9 @@ def render_findings_with_evidence(assessment: dict) -> None:
         return
 
     for check in failed_checks:
-        title = f"{check['category']} - {check['label']} ({check['severity']})"
+        title = f"{check['category']} - {check['finding']} ({check['severity']})"
         with st.expander(title, expanded=check["severity"] == "HIGH"):
+            st.markdown(f"**Requirement:** {check['label']}")
             st.markdown(f"**Finding:** {check['finding']}")
             st.markdown(f"**Impact:** {check['impact']}")
             st.markdown(f"**Recommendation:** {check['recommendation']}")
@@ -956,6 +1136,12 @@ def main() -> None:
         else:
             model_path = Path(st.text_input("Selected path", value=str(MODEL_LIBRARY / "Sample1")))
 
+        verify_sources = st.checkbox(
+            "Verify source URLs (performs live network calls to Hugging Face)",
+            value=False,
+            help="When enabled, the tool will verify that Hugging Face repository URLs exist and are reachable."
+        )
+
         _invalidate_stale_assessment(model_path)
         run_disabled = model_path is None
 
@@ -969,7 +1155,7 @@ def main() -> None:
                 st.error("Model folder does not contain files to analyze.")
             else:
                 _reload_assessment_modules()
-                assessment = assessment_main.assess_model(folder)
+                assessment = assessment_main.assess_model(folder, verify_sources=verify_sources)
                 report = report_generator_module.generate_markdown_report(assessment)
                 st.session_state["last_assessment"] = assessment
                 st.session_state["last_report"] = report
@@ -991,7 +1177,7 @@ def main() -> None:
         )
 
         with overview_tab:
-            render_overview(assessment)
+            render_overview(assessment, report)
 
         with checklist_tab:
             render_checklist(assessment)

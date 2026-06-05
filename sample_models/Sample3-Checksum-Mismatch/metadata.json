@@ -1,0 +1,7 @@
+{
+  "model_name": "Sample3-Checksum-Mismatch",
+  "version": "1.0.0",
+  "owner": "Acme Corp",
+  "license": "apache-2.0",
+  "source": "https://huggingface.co/acme/sample3-checksum-mismatch"
+}

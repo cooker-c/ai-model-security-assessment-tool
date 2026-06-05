@@ -1,0 +1,42 @@
+{
+  "trusted_organizations": [
+    "meta",
+    "meta-llama",
+    "facebook",
+    "microsoft",
+    "google",
+    "openai",
+    "qwen",
+    "qwenlm",
+    "mistral",
+    "mistralai",
+    "deepseek",
+    "anthropic",
+    "nvidia",
+    "stabilityai"
+  ],
+  "trusted_source_keywords": [
+    "huggingface.co",
+    "hugging face official",
+    "openai",
+    "microsoft",
+    "google",
+    "github.com/openai",
+    "github.com/microsoft",
+    "github.com/google"
+  ],
+  "internal_source_keywords": [
+    "internal",
+    "internal-ai-lab",
+    "company",
+    "enterprise",
+    "private-registry"
+  ],
+  "untrusted_source_keywords": [
+    "unknown",
+    "anonymous",
+    "pastebin",
+    "torrent",
+    "unverified"
+  ]
+}
