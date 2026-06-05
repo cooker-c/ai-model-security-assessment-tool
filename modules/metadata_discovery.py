@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 
 FIELD_ALIASES = {
     "model_name": ["model_name", "name", "model"],
@@ -93,6 +95,7 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
     parsed: dict[str, Any] = {}
     field_sources: dict[str, str] = {}
     field_evidence: dict[str, str] = {}
+    candidates: dict[str, list[dict[str, Any]]] = {}
 
     for field, aliases in FIELD_ALIASES.items():
         value, source = _first_structured_value(metadata_file, aliases, "metadata.json")
@@ -104,6 +107,7 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
             value, source = _first_structured_value(adapter_config, aliases, "adapter_config.json")
         if value is not None:
             _set_if_missing(parsed, field_sources, field_evidence, field, value, source, f"{source}.{field}")
+            _track_candidate(candidates, field, value, source, f"{source}.{field}")
         else:
             parsed[field] = None
 
@@ -114,44 +118,63 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
     repository_slug = _repository_slug(hf_repository)
 
     _set_if_missing(parsed, field_sources, field_evidence, "license", readme_yaml.get("license"), "README.md YAML front matter", "README.md YAML front matter: license")
+    _track_candidate(candidates, "license", readme_yaml.get("license"), "README.md YAML front matter", "README.md YAML front matter: license")
     _set_if_missing(parsed, field_sources, field_evidence, "license", license_file, "license file", license_file)
+    _track_candidate(candidates, "license", license_file, "license file", license_file)
     _set_if_missing(parsed, field_sources, field_evidence, "source_model", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
+    _track_candidate(candidates, "source_model", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
     _set_if_missing(parsed, field_sources, field_evidence, "provenance", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
+    _track_candidate(candidates, "provenance", readme_yaml.get("base_model"), "README.md YAML front matter", "README.md YAML front matter: base_model")
     _set_if_missing(parsed, field_sources, field_evidence, "repository", hf_repository, "README.md", "Hugging Face URL in documentation")
+    _track_candidate(candidates, "repository", hf_repository, "README.md", "Hugging Face URL in documentation")
     _set_if_missing(parsed, field_sources, field_evidence, "source", hf_repository or readme_yaml.get("source"), "README.md", "Source URL in documentation")
+    _track_candidate(candidates, "source", hf_repository or readme_yaml.get("source"), "README.md", "Source URL in documentation")
     _set_if_missing(parsed, field_sources, field_evidence, "model_name", readme_heading, "README.md heading", "First README heading")
+    _track_candidate(candidates, "model_name", readme_heading, "README.md heading", "First README heading")
 
     if repository_slug:
         owner, repo_name = repository_slug.split("/", 1)
         _set_if_missing(parsed, field_sources, field_evidence, "owner", owner, "Repository Namespace", f"Hugging Face namespace: {owner}")
+        _track_candidate(candidates, "owner", owner, "Repository Namespace", f"Hugging Face namespace: {owner}")
         _set_if_missing(parsed, field_sources, field_evidence, "model_name", repo_name, "Hugging Face repository slug", f"Hugging Face repo slug: {repository_slug}")
+        _track_candidate(candidates, "model_name", repo_name, "Hugging Face repository slug", f"Hugging Face repo slug: {repository_slug}")
         _set_if_missing(parsed, field_sources, field_evidence, "version", repo_name, "Hugging Face release identifier", f"Hugging Face repo name: {repo_name}")
+        _track_candidate(candidates, "version", repo_name, "Hugging Face release identifier", f"Hugging Face repo name: {repo_name}")
 
     auto_mapping = adapter_config.get("auto_mapping", {})
     if isinstance(auto_mapping, dict):
         _set_if_missing(parsed, field_sources, field_evidence, "architecture", auto_mapping.get("base_model_class"), "adapter_config.json", "adapter_config.json.auto_mapping.base_model_class")
+        _track_candidate(candidates, "architecture", auto_mapping.get("base_model_class"), "adapter_config.json", "adapter_config.json.auto_mapping.base_model_class")
     _set_if_missing(parsed, field_sources, field_evidence, "model_type", adapter_config.get("task_type"), "adapter_config.json", "adapter_config.json.task_type")
+    _track_candidate(candidates, "model_type", adapter_config.get("task_type"), "adapter_config.json", "adapter_config.json.task_type")
 
     owner_match = _extract_alias_value(combined_docs, OWNER_ALIASES)
     if owner_match:
         _set_if_missing(parsed, field_sources, field_evidence, "owner", owner_match["value"], "README Pattern", owner_match["evidence"])
+        _track_candidate(candidates, "owner", owner_match["value"], "README Pattern", owner_match["evidence"])
 
     source_model_match = _extract_alias_value(combined_docs, SOURCE_ALIASES)
     if source_model_match:
         _set_if_missing(parsed, field_sources, field_evidence, "source_model", source_model_match["value"], "README Pattern", source_model_match["evidence"])
+        _track_candidate(candidates, "source_model", source_model_match["value"], "README Pattern", source_model_match["evidence"])
         _set_if_missing(parsed, field_sources, field_evidence, "provenance", source_model_match["value"], "README Pattern", source_model_match["evidence"])
+        _track_candidate(candidates, "provenance", source_model_match["value"], "README Pattern", source_model_match["evidence"])
 
     if parsed.get("source_model"):
         _set_if_missing(parsed, field_sources, field_evidence, "source", parsed["source_model"], field_sources.get("source_model"), field_evidence.get("source_model"))
+        _track_candidate(candidates, "source", parsed["source_model"], field_sources.get("source_model"), field_evidence.get("source_model"))
         _set_if_missing(parsed, field_sources, field_evidence, "repository", parsed["source_model"], field_sources.get("source_model"), field_evidence.get("source_model"))
+        _track_candidate(candidates, "repository", parsed["source_model"], field_sources.get("source_model"), field_evidence.get("source_model"))
 
     if not parsed.get("description") and readme_text.strip():
         description = readme_heading or readme_text.strip().splitlines()[0].lstrip("# ").strip()
         _set_if_missing(parsed, field_sources, field_evidence, "description", description, "README.md", "README heading or first line")
+        _track_candidate(candidates, "description", description, "README.md", "README heading or first line")
 
     if not parsed.get("repository"):
         repository = parsed.get("source") if _looks_like_repository(parsed.get("source")) else None
         _set_if_missing(parsed, field_sources, field_evidence, "repository", repository, "source field", "Source field looked like a repository")
+        _track_candidate(candidates, "repository", repository, "source field", "Source field looked like a repository")
 
     model_card_from_readme = _has_hf_model_card_structure(readme_text, readme_yaml)
     parsed["documentation"] = {
@@ -178,6 +201,7 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
     if parsed.get("source_model") and not parsed.get("provider"):
         provider = _source_model_provider(str(parsed["source_model"]))
         _set_if_missing(parsed, field_sources, field_evidence, "provider", provider, "Heuristic inference", "Provider inferred from source model namespace")
+        _track_candidate(candidates, "provider", provider, "Heuristic inference", "Provider inferred from source model namespace")
 
     parsed["provenance_details"] = _normalize_provenance(parsed, field_sources, field_evidence)
 
@@ -190,6 +214,8 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
     for field, confidence in field_confidence.items():
         parsed[f"{field}_confidence"] = confidence
         parsed[f"{field}_discovery_evidence"] = field_evidence.get(field)
+
+    conflicts = _detect_conflicts(parsed, candidates)
 
     parsed["discovery"] = {
         "metadata_sources": [
@@ -218,6 +244,7 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
         },
         "model_type": model_type_analysis,
         "provenance": parsed["provenance_details"],
+        "conflicts": conflicts,
     }
     parsed["raw"] = {"config": config, "adapter_config": adapter_config, "model_index": model_index, "metadata": metadata_file}
     return parsed
@@ -247,7 +274,8 @@ def _read_markdown(folder: Path, filename: str) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-def _parse_yaml_front_matter(text: str) -> dict[str, str]:
+def _parse_yaml_front_matter(text: str) -> dict[str, Any]:
+    """Parse YAML front matter (between ``---`` delimiters) using PyYAML."""
     if not text.startswith("---"):
         return {}
 
@@ -255,18 +283,36 @@ def _parse_yaml_front_matter(text: str) -> dict[str, str]:
     if not lines or lines[0].strip() != "---":
         return {}
 
-    front_matter: dict[str, str] = {}
+    yaml_lines: list[str] = []
     for line in lines[1:]:
         if line.strip() == "---":
-            return front_matter
-        if ":" not in line or line.lstrip().startswith("#"):
-            continue
-        key, value = line.split(":", 1)
-        cleaned_value = value.strip().strip("'\"")
-        if cleaned_value:
-            front_matter[key.strip()] = cleaned_value
+            break
+        yaml_lines.append(line)
+    else:
+        # No closing --- found
+        return {}
 
-    return {}
+    yaml_block = "\n".join(yaml_lines)
+    if not yaml_block.strip():
+        return {}
+
+    try:
+        parsed = yaml.safe_load(yaml_block)
+    except yaml.YAMLError:
+        return {}
+
+    if not isinstance(parsed, dict):
+        return {}
+
+    # Normalize: join list values into comma-separated strings so downstream
+    # code that expects str values continues to work.
+    result: dict[str, Any] = {}
+    for key, value in parsed.items():
+        if isinstance(value, list):
+            result[str(key)] = ", ".join(str(item) for item in value)
+        elif value is not None:
+            result[str(key)] = str(value) if not isinstance(value, str) else value
+    return result
 
 
 def _contains_any(text: str, keywords: list[str]) -> bool:
@@ -351,6 +397,54 @@ def _repository_slug(repository: str | None) -> str | None:
     if match:
         return match.group(1)
     return None
+
+
+def _track_candidate(
+    candidates: dict[str, list[dict[str, Any]]],
+    field: str,
+    value: Any,
+    source: str | None,
+    evidence_text: str | None = None,
+) -> None:
+    """Record a candidate value for *field* regardless of whether it wins."""
+    if not value:
+        return
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return
+    candidates.setdefault(field, []).append({
+        "value": value,
+        "source": source or "Unknown",
+        "evidence": evidence_text or source or "Unknown",
+    })
+
+
+def _detect_conflicts(
+    parsed: dict,
+    candidates: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Return a list of conflict dicts for fields with divergent candidate values."""
+    conflicts: list[dict[str, Any]] = []
+    for field, entries in candidates.items():
+        if len(entries) < 2:
+            continue
+        winning_value = parsed.get(field)
+        if winning_value is None:
+            continue
+        winning_str = str(winning_value).strip().lower()
+        winning_source = entries[0]["source"]
+        for entry in entries[1:]:
+            candidate_str = str(entry["value"]).strip().lower()
+            if candidate_str != winning_str:
+                conflicts.append({
+                    "field": field,
+                    "winning_value": winning_value,
+                    "winning_source": winning_source,
+                    "conflicting_value": entry["value"],
+                    "conflicting_source": entry["source"],
+                })
+    return conflicts
 
 
 def _set_if_missing(

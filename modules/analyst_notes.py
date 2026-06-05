@@ -49,6 +49,12 @@ def generate_analyst_notes(assessment: dict) -> list[str]:
             f"Although metadata completeness is {completeness.get('percentage', 0)}%, governance readiness is {governance_readiness['level']} because {missing} are missing."
         )
 
+    conflicts = metadata.get("discovery", {}).get("conflicts", [])
+    for conflict in conflicts[:3]:
+        notes.append(
+            f"Metadata conflict detected: {conflict['field']} has different values across sources ({conflict['winning_source']} vs {conflict['conflicting_source']})."
+        )
+
     if failed:
         notes.append("Before onboarding, the open findings should be resolved or formally accepted by the responsible review owner.")
     else:

@@ -12,6 +12,8 @@ EXECUTABLE_EXTENSIONS = {".exe", ".bat"}
 SCRIPT_EXTENSIONS = {".ps1", ".sh"}
 SECURITY_RELEVANT_EXTENSIONS = PICKLE_EXTENSIONS | EXECUTABLE_EXTENSIONS | SCRIPT_EXTENSIONS
 
+MAX_SCAN_DEPTH = 3
+
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -21,22 +23,34 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def scan_model_folder(folder: Path) -> dict:
+def _relative_depth(path: Path, root: Path) -> int:
+    """Return the number of directory levels between *path* and *root*."""
+    try:
+        return len(path.relative_to(root).parts) - 1
+    except ValueError:
+        return 0
+
+
+def scan_model_folder(folder: Path, *, max_depth: int = MAX_SCAN_DEPTH) -> dict:
     if not folder.exists() or not folder.is_dir():
         raise FileNotFoundError(f"Model folder not found: {folder}")
 
     files = []
     present_names = set()
 
-    for path in sorted(folder.iterdir()):
+    for path in sorted(folder.rglob("*")):
         if not path.is_file():
             continue
+        if _relative_depth(path, folder) > max_depth:
+            continue
 
+        relative = path.relative_to(folder)
         present_names.add(path.name)
         extension = path.suffix.lower()
         files.append(
             {
                 "name": path.name,
+                "relative_path": str(relative),
                 "path": str(path),
                 "extension": extension,
                 "size_bytes": path.stat().st_size,

@@ -832,6 +832,23 @@ def render_metadata_discovery(assessment: dict) -> None:
         unsafe_allow_html=True,
     )
 
+    _section("Metadata Conflicts")
+    conflicts = discovery.get("conflicts", [])
+    if conflicts:
+        conflict_rows = [
+            [
+                _html(conflict["field"]),
+                _html(conflict["winning_value"]),
+                _html(conflict["winning_source"]),
+                _html(conflict["conflicting_value"]),
+                _html(conflict["conflicting_source"]),
+            ]
+            for conflict in conflicts
+        ]
+        st.markdown(_html_table(["Field", "Winning Value", "Winning Source", "Conflicting Value", "Conflicting Source"], conflict_rows), unsafe_allow_html=True)
+    else:
+        st.markdown(_chip("No metadata conflicts detected", "safe"), unsafe_allow_html=True)
+
     _section("Normalized Metadata Evidence")
     if not field_sources:
         st.warning("No normalized metadata fields were discovered.")
@@ -874,7 +891,7 @@ def render_file_inventory(assessment: dict) -> None:
 
     rows = [
         [
-            _html(file["name"]),
+            _html(file.get("relative_path", file["name"])),
             _html(file["extension"] or "(none)"),
             _html(file["size_bytes"]),
             f'<span class="mono">{_html(file["sha256"])}</span>',

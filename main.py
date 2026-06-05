@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -53,6 +54,21 @@ def assess_model(model_folder: str | Path) -> dict:
     return assessment
 
 
+def _serialize_assessment(obj: object) -> object:
+    """Recursively convert an assessment dict so it is JSON-serializable."""
+    if isinstance(obj, dict):
+        return {key: _serialize_assessment(value) for key, value in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_serialize_assessment(item) for item in obj]
+    if isinstance(obj, Path):
+        return str(obj)
+    if isinstance(obj, set):
+        return sorted(_serialize_assessment(item) for item in obj)
+    if isinstance(obj, (str, int, float, bool, type(None))):
+        return obj
+    return str(obj)
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -64,12 +80,30 @@ def main() -> None:
         default="reports/generated_report.md",
         help="Where to write the Markdown assessment report.",
     )
+    parser.add_argument(
+        "--format",
+        choices=["markdown", "json"],
+        default="markdown",
+        help="Output format: markdown (default) or json.",
+    )
     args = parser.parse_args()
 
     assessment = assess_model(args.model_folder)
-    report = generate_markdown_report(assessment)
-    save_report(report, Path(args.output))
-    print(report)
+
+    if args.format == "json":
+        print(json.dumps(_serialize_assessment(assessment), indent=2))
+    else:
+        report = generate_markdown_report(assessment)
+        save_report(report, Path(args.output))
+        print(report)
+
+    decision_label = assessment.get("decision", {}).get("decision", "")
+    if decision_label == "Rejected":
+        sys.exit(1)
+    elif decision_label == "Requires Security Review":
+        sys.exit(2)
+    else:
+        sys.exit(0)
 
 
 if __name__ == "__main__":

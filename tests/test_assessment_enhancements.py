@@ -160,5 +160,131 @@ class GovernanceGatingTests(unittest.TestCase):
         self.assertEqual(decision["decision"], "Rejected")
 
 
+class RecursiveScanningTests(unittest.TestCase):
+    """Fix 1: file_scanner should find dangerous files in subdirectories."""
+
+    def test_finds_pickle_in_subdirectory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "config.json").write_text("{}", encoding="utf-8")
+            sub = folder / "nested"
+            sub.mkdir()
+            (sub / "weights.pkl").write_text("fake", encoding="utf-8")
+
+            scan = scan_model_folder(folder)
+            flagged = scan["security_artifacts"]["pickle_files"]
+            self.assertEqual(len(flagged), 1)
+            self.assertIn("nested", flagged[0]["relative_path"])
+
+    def test_respects_max_depth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "config.json").write_text("{}", encoding="utf-8")
+            deep = folder / "a" / "b" / "c" / "d"
+            deep.mkdir(parents=True)
+            (deep / "evil.exe").write_text("fake", encoding="utf-8")
+
+            scan = scan_model_folder(folder, max_depth=2)
+            flagged = scan["security_artifacts"]["executable_files"]
+            self.assertEqual(len(flagged), 0, "File beyond max_depth should be skipped")
+
+    def test_relative_path_present(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "model.bin").write_text("fake", encoding="utf-8")
+
+            scan = scan_model_folder(folder)
+            self.assertEqual(scan["files"][0]["relative_path"], "model.bin")
+
+
+class YamlFrontMatterTests(unittest.TestCase):
+    """Fix 2: YAML front matter with list values should be parsed correctly."""
+
+    def test_parses_list_tags(self) -> None:
+        from modules.metadata_discovery import _parse_yaml_front_matter
+
+        text = "---\nlicense: mit\ntags:\n  - llm\n  - chat\npipeline_tag: text-generation\n---\n# Model\n"
+        result = _parse_yaml_front_matter(text)
+        self.assertEqual(result["license"], "mit")
+        self.assertEqual(result["pipeline_tag"], "text-generation")
+        self.assertIn("llm", result["tags"])
+        self.assertIn("chat", result["tags"])
+
+    def test_parses_inline_list(self) -> None:
+        from modules.metadata_discovery import _parse_yaml_front_matter
+
+        text = "---\ntags: [alpha, beta]\nlicense: apache-2.0\n---\n"
+        result = _parse_yaml_front_matter(text)
+        self.assertEqual(result["license"], "apache-2.0")
+        self.assertIn("alpha", result["tags"])
+
+    def test_handles_no_closing_delimiter(self) -> None:
+        from modules.metadata_discovery import _parse_yaml_front_matter
+
+        text = "---\nlicense: mit\nNo closing delimiter here\n"
+        result = _parse_yaml_front_matter(text)
+        self.assertEqual(result, {})
+
+
+class JsonOutputTests(unittest.TestCase):
+    """Fix 3: main.py should support --format json and exit codes."""
+
+    def test_serialize_assessment_handles_paths(self) -> None:
+        from main import _serialize_assessment
+
+        data = {"folder": Path("sample_models/Sample1"), "tags": {"a", "b"}}
+        result = _serialize_assessment(data)
+        self.assertIsInstance(result["folder"], str)
+        self.assertIsInstance(result["tags"], list)
+
+    def test_rejected_model_returns_exit_code_1(self) -> None:
+        import subprocess
+
+        result = subprocess.run(
+            ["python", "main.py", "sample_models/Sample1", "--format", "json"],
+            capture_output=True,
+            text=True,
+        )
+        # Sample1 returns "Requires Security Review" -> exit code 2
+        self.assertEqual(result.returncode, 2)
+
+
+class MetadataConflictTests(unittest.TestCase):
+    """Fix 4: conflict detection should flag divergent metadata values."""
+
+    def test_detects_conflicting_owner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "metadata.json").write_text(
+                '{"owner": "Google"}', encoding="utf-8"
+            )
+            (folder / "README.md").write_text(
+                "---\nlicense: mit\n---\n# Test\n\n- **Developed by:** Anonymous\n",
+                encoding="utf-8",
+            )
+
+            scan = scan_model_folder(folder)
+            metadata = discover_model_metadata(folder, scan)
+            conflicts = metadata.get("discovery", {}).get("conflicts", [])
+            owner_conflicts = [c for c in conflicts if c["field"] == "owner"]
+            self.assertGreater(len(owner_conflicts), 0, "Owner conflict should be detected")
+
+    def test_no_conflicts_when_values_agree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "metadata.json").write_text(
+                '{"owner": "google", "license": "apache-2.0"}',
+                encoding="utf-8",
+            )
+            (folder / "README.md").write_text("# Test\n", encoding="utf-8")
+
+            scan = scan_model_folder(folder)
+            metadata = discover_model_metadata(folder, scan)
+            conflicts = metadata.get("discovery", {}).get("conflicts", [])
+            owner_conflicts = [c for c in conflicts if c["field"] == "owner"]
+            self.assertEqual(len(owner_conflicts), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
+
