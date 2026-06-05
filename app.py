@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import importlib
 import zipfile
 from pathlib import Path
@@ -13,8 +14,10 @@ import modules.confidence_engine as confidence_module
 import modules.decision_engine as decision_module
 import modules.evidence_collector as evidence_module
 import modules.file_scanner as file_scanner_module
+import modules.analyst_notes as analyst_notes_module
 import modules.metadata_discovery as metadata_discovery_module
 import modules.metadata_parser as metadata_parser_module
+import modules.nist_mapping as nist_mapping_module
 import modules.report_generator as report_generator_module
 import modules.risk_engine as risk_module
 import modules.security_checker as security_module
@@ -31,41 +34,350 @@ def apply_page_styles() -> None:
     st.markdown(
         """
         <style>
+        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+        :root {
+            --bg: #0a0d12;
+            --surface: #111620;
+            --surface-2: #0f141d;
+            --border: #1e2736;
+            --cyan: #00d4ff;
+            --amber: #f59e0b;
+            --red: #ef4444;
+            --green: #22c55e;
+            --text: #e2e8f0;
+            --muted: #64748b;
+        }
+
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"] {
+            background: var(--bg) !important;
+            color: var(--text) !important;
+        }
+
+        [data-testid="stHeader"], [data-testid="stToolbar"] {
+            background: transparent !important;
+        }
+
         .block-container {
-            padding-top: 1.5rem;
+            padding-top: 1.1rem;
             padding-bottom: 2rem;
+            max-width: 1440px;
         }
-        .section-title {
-            margin-top: 1.25rem;
-            margin-bottom: 0.5rem;
-            font-size: 1.05rem;
+
+        body, p, div, label, span {
+            font-family: 'Space Grotesk', system-ui, sans-serif;
+        }
+
+        code, pre, textarea, input, .mono, .card-value, .cyber-table td {
+            font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace !important;
+        }
+
+        .cyber-topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.35rem 0 1rem 0;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.6);
+            margin-bottom: 1.2rem;
+        }
+
+        .cyber-title {
+            color: var(--cyan);
+            font-family: 'IBM Plex Mono', ui-monospace, monospace;
+            font-size: 0.95rem;
             font-weight: 700;
+            letter-spacing: 0.18em;
         }
+
+        .cyber-subtitle {
+            color: var(--muted);
+            font-size: 0.88rem;
+            margin-top: 0.35rem;
+            letter-spacing: 0.02em;
+        }
+
+        .deploy-pill {
+            color: var(--cyan);
+            border: 1px solid rgba(0, 212, 255, 0.65);
+            border-radius: 999px;
+            padding: 0.55rem 1rem;
+            font-family: 'IBM Plex Mono', monospace;
+            font-weight: 700;
+            font-size: 0.78rem;
+            letter-spacing: 0.08em;
+            box-shadow: 0 0 24px rgba(0, 212, 255, 0.18);
+            background: rgba(0, 212, 255, 0.08);
+        }
+
+        .cyber-card, .summary-box, div[data-testid="stExpander"] {
+            background: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 6px !important;
+            box-shadow: 0 0 0 1px #1e2736;
+        }
+
+        .cyber-card {
+            padding: 1.25rem;
+            min-height: 7rem;
+            transition: border-color 120ms ease, box-shadow 120ms ease;
+        }
+
+        .cyber-card:hover {
+            border-color: rgba(0, 212, 255, 0.2) !important;
+            box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.2);
+        }
+
+        .accent-safe { border-left: 3px solid var(--cyan) !important; }
+        .accent-warning { border-left: 3px solid var(--amber) !important; }
+        .accent-danger { border-left: 3px solid var(--red) !important; }
+        .accent-neutral { border-left: 3px solid var(--border) !important; }
+
+        .card-label, .section-title {
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: var(--muted);
+        }
+
+        .card-value {
+            margin-top: 0.65rem;
+            color: var(--text);
+            font-size: 1.45rem;
+            font-weight: 700;
+            line-height: 1.15;
+            overflow-wrap: anywhere;
+        }
+
+        .card-detail {
+            margin-top: 0.6rem;
+            color: var(--muted);
+            font-size: 0.78rem;
+        }
+
+        .section-title {
+            margin-top: 1.35rem;
+            margin-bottom: 0.7rem;
+        }
+
         .detail-line {
-            margin: 0.15rem 0;
-            color: #374151;
+            margin: 0.25rem 0;
+            color: var(--text);
+            background: rgba(255, 255, 255, 0.015);
+            border-bottom: 1px solid rgba(30, 39, 54, 0.6);
+            padding: 0.55rem 0;
         }
-        .muted-small {
-            color: #6b7280;
-            font-size: 0.85rem;
+
+        .detail-line strong {
+            display: inline-block;
+            width: 11rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-size: 0.68rem;
         }
+
         .summary-box {
-            border: 1px solid #e5e7eb;
-            border-radius: 8px;
             padding: 0.85rem 1rem;
-            background: #ffffff;
             min-height: 6rem;
         }
+
         .summary-label {
-            color: #6b7280;
+            color: var(--muted);
             font-size: 0.8rem;
             margin-bottom: 0.25rem;
         }
+
         .summary-value {
             font-size: 1rem;
             font-weight: 700;
-            color: #111827;
+            color: var(--text);
             overflow-wrap: anywhere;
+        }
+
+        .cyber-badge, .cyber-chip {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border: 1px solid var(--border);
+            font-family: 'IBM Plex Mono', monospace;
+            line-height: 1.45;
+            width: fit-content;
+        }
+
+        .cyber-chip {
+            margin: 0.15rem 0.25rem 0.15rem 0;
+            color: var(--text);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .safe { color: var(--cyan) !important; border-color: rgba(0, 212, 255, 0.35) !important; background: rgba(0, 212, 255, 0.08) !important; }
+        .warning { color: var(--amber) !important; border-color: rgba(245, 158, 11, 0.35) !important; background: rgba(245, 158, 11, 0.09) !important; }
+        .danger { color: var(--red) !important; border-color: rgba(239, 68, 68, 0.35) !important; background: rgba(239, 68, 68, 0.09) !important; }
+        .neutral { color: var(--muted) !important; border-color: var(--border) !important; background: rgba(100, 116, 139, 0.08) !important; }
+
+        .scope-pill {
+            margin: 0.35rem 0;
+            display: block;
+            width: fit-content;
+        }
+
+        .quote-block {
+            border-left: 3px solid var(--cyan);
+            background: rgba(0, 212, 255, 0.04);
+            padding: 0.85rem 1rem;
+            color: var(--text);
+            border-radius: 0 6px 6px 0;
+            margin-top: 0.9rem;
+        }
+
+        .cyber-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 0 0 1px #1e2736;
+        }
+
+        .cyber-table th {
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            font-size: 0.65rem;
+            font-weight: 700;
+            background: #0f141d;
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .cyber-table td {
+            color: var(--text);
+            padding: 0.75rem;
+            border-bottom: 1px solid rgba(30, 39, 54, 0.72);
+            vertical-align: top;
+            font-size: 0.78rem;
+            overflow-wrap: anywhere;
+        }
+
+        .cyber-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .score-track {
+            height: 6px;
+            width: 100%;
+            background: #0a0d12;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 0.35rem;
+        }
+
+        .score-fill {
+            height: 100%;
+            border-radius: 999px;
+        }
+
+        .score-fill.safe { background: var(--cyan) !important; }
+        .score-fill.warning { background: var(--amber) !important; }
+        .score-fill.danger { background: var(--red) !important; }
+
+        div[data-testid="stTabs"] [role="tablist"] {
+            gap: 0.35rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        div[data-testid="stTabs"] [role="tab"] {
+            background: transparent !important;
+            color: var(--muted) !important;
+            border-radius: 0 !important;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 0.78rem;
+            letter-spacing: 0.06em;
+            padding: 0.7rem 0.95rem;
+        }
+
+        div[data-testid="stTabs"] [aria-selected="true"] {
+            color: var(--cyan) !important;
+            border-bottom: 2px solid var(--cyan) !important;
+        }
+
+        div[data-testid="stExpander"] details summary {
+            color: var(--text) !important;
+            font-family: 'IBM Plex Mono', monospace;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        div[data-testid="stRadio"] label, div[data-testid="stSelectbox"] label,
+        div[data-testid="stTextInput"] label, div[data-testid="stFileUploader"] label,
+        div[data-testid="stMultiSelect"] label {
+            color: var(--muted) !important;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            font-size: 0.68rem;
+            font-weight: 700;
+        }
+
+        div[role="radiogroup"] label {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 0.3rem 0.75rem;
+            margin-right: 0.35rem;
+        }
+
+        input, textarea, div[data-baseweb="select"] > div, div[data-baseweb="base-input"] {
+            background: #0f141d !important;
+            color: var(--text) !important;
+            border-color: var(--border) !important;
+            border-radius: 6px !important;
+        }
+
+        input:focus, textarea:focus {
+            border-color: var(--cyan) !important;
+            box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.25) !important;
+        }
+
+        button[kind="primary"], div[data-testid="stButton"] button {
+            width: 100%;
+            background: rgba(0, 212, 255, 0.1) !important;
+            color: var(--cyan) !important;
+            border: 1px solid rgba(0, 212, 255, 0.55) !important;
+            border-radius: 999px !important;
+            font-family: 'IBM Plex Mono', monospace !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.08em;
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.12);
+        }
+
+        div[data-testid="stButton"] button:hover, div[data-testid="stDownloadButton"] button:hover {
+            border-color: var(--cyan) !important;
+            box-shadow: 0 0 28px rgba(0, 212, 255, 0.22);
+        }
+
+        div[data-testid="stDownloadButton"] button {
+            background: var(--surface-2) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 999px !important;
+        }
+
+        div[data-testid="stAlert"] {
+            background: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            color: var(--text) !important;
+        }
+
+        .stMarkdown, .stText, .stCaption, p, li {
+            color: var(--text);
         }
         </style>
         """,
@@ -83,6 +395,8 @@ def _reload_assessment_modules() -> None:
         confidence_module,
         security_module,
         evidence_module,
+        analyst_notes_module,
+        nist_mapping_module,
         risk_module,
         decision_module,
         report_generator_module,
@@ -174,6 +488,27 @@ def _status_text(passed: bool) -> str:
     return "PASS" if passed else "FAIL"
 
 
+def _html(value: object) -> str:
+    return html.escape("" if value is None else str(value))
+
+
+def _risk_class(value: object) -> str:
+    lowered = str(value).lower()
+    if "high" in lowered or "reject" in lowered or "fail" in lowered:
+        return "danger"
+    if "medium" in lowered or "condition" in lowered or "review" in lowered or "unknown" in lowered:
+        return "warning"
+    return "safe"
+
+
+def _percent_class(value: int | float) -> str:
+    if value >= 80:
+        return "safe"
+    if value >= 50:
+        return "warning"
+    return "danger"
+
+
 def _severity_rank(check: dict) -> int:
     return {"HIGH": 0, "MEDIUM": 1, "LOW": 2}.get(check.get("severity", "LOW"), 3)
 
@@ -187,6 +522,54 @@ def _summary_box(label: str, value: object) -> str:
     )
 
 
+def _badge(value: object, variant: str | None = None) -> str:
+    badge_variant = variant or _risk_class(value)
+    return f'<span class="cyber-badge {badge_variant}">{_html(value)}</span>'
+
+
+def _chip(value: object, variant: str = "neutral") -> str:
+    return f'<span class="cyber-chip {variant}">{_html(value)}</span>'
+
+
+def _section(label: str) -> None:
+    st.markdown(f'<div class="section-title">{_html(label)}</div>', unsafe_allow_html=True)
+
+
+def _card(label: str, value: object, variant: str = "neutral", detail: object | None = None) -> str:
+    detail_html = f'<div class="card-detail">{_html(detail)}</div>' if detail is not None else ""
+    return (
+        f'<div class="cyber-card accent-{variant}">'
+        f'<div class="card-label">{_html(label)}</div>'
+        f'<div class="card-value">{_html(value)}</div>'
+        f"{detail_html}"
+        "</div>"
+    )
+
+
+def _progress_bar(value: int | float, variant: str | None = None) -> str:
+    width = max(0, min(100, int(value)))
+    bar_variant = variant or _percent_class(width)
+    return (
+        '<div class="score-track">'
+        f'<div class="score-fill {bar_variant}" style="width:{width}%"></div>'
+        "</div>"
+    )
+
+
+def _html_table(headers: list[str], rows: list[list[object]]) -> str:
+    header_html = "".join(f"<th>{_html(header)}</th>" for header in headers)
+    row_html = []
+    for row in rows:
+        cells = "".join(f"<td>{cell}</td>" for cell in row)
+        row_html.append(f"<tr>{cells}</tr>")
+    return (
+        '<table class="cyber-table">'
+        f"<thead><tr>{header_html}</tr></thead>"
+        f"<tbody>{''.join(row_html)}</tbody>"
+        "</table>"
+    )
+
+
 def render_summary(assessment: dict) -> None:
     risk = assessment["risk"]
     metadata = assessment["metadata"]
@@ -196,14 +579,24 @@ def render_summary(assessment: dict) -> None:
     source = assessment["source_analysis"]
 
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Model", metadata.get("model_name") or "Unknown")
-    col2.metric("Decision", decision["decision"])
-    col3.metric("Onboarding Risk", risk["overall_level"])
-    col4.metric("Completeness", f"{completeness['percentage']}%")
+    col1.markdown(_card("Model", metadata.get("model_name") or "Unknown", "safe"), unsafe_allow_html=True)
+    col2.markdown(_card("Decision", decision["decision"], _risk_class(decision["decision"])), unsafe_allow_html=True)
+    col3.markdown(_card("Onboarding Risk", risk["overall_level"], _risk_class(risk["overall_level"])), unsafe_allow_html=True)
+    col4.markdown(
+        _card("Completeness", f"{completeness['percentage']}%", _percent_class(completeness["percentage"])),
+        unsafe_allow_html=True,
+    )
 
-    st.info(
-        f"{confidence['level']} - {metadata.get('detected_model_type') or 'Unknown'} - "
-        f"Publisher Reputation: {source['classification']}"
+    st.markdown(
+        " ".join(
+            [
+                _chip(confidence["level"], _risk_class(confidence["level"])),
+                _chip(metadata.get("detected_model_type") or "Unknown", "neutral"),
+                _chip(f"Source: {source['classification']}", _risk_class(source["classification"])),
+                _chip(f"Publisher: {source.get('publisher_reputation', 'Unknown Publisher')}", _risk_class(source.get("publisher_reputation", ""))),
+            ]
+        ),
+        unsafe_allow_html=True,
     )
 
 
@@ -215,15 +608,21 @@ def render_overview(assessment: dict) -> None:
     decision = assessment["decision"]
     source = assessment["source_analysis"]
 
-    st.markdown('<div class="section-title">Executive Summary</div>', unsafe_allow_html=True)
+    _section("Executive Summary")
     col1, col2, col3 = st.columns(3)
-    col1.markdown(_summary_box("Final Decision", decision["decision"]), unsafe_allow_html=True)
-    col2.markdown(_summary_box("Onboarding Risk", f"{risk['overall_level']} ({risk['overall_score']})"), unsafe_allow_html=True)
-    col3.markdown(_summary_box("Assessment Confidence", f"{confidence['level']} ({confidence['score']}%)"), unsafe_allow_html=True)
+    col1.markdown(_card("Final Decision", decision["decision"], _risk_class(decision["decision"])), unsafe_allow_html=True)
+    col2.markdown(
+        _card("Onboarding Risk", risk["overall_level"], _risk_class(risk["overall_level"]), f"Score {risk['overall_score']}"),
+        unsafe_allow_html=True,
+    )
+    col3.markdown(
+        _card("Assessment Confidence", confidence["level"], _risk_class(confidence["level"]), f"{confidence['score']}%"),
+        unsafe_allow_html=True,
+    )
 
-    st.markdown(f"**Rationale:** {decision['rationale']}")
+    st.markdown(f'<div class="quote-block">{_html(decision["rationale"])}</div>', unsafe_allow_html=True)
 
-    st.markdown('<div class="section-title">Model Snapshot</div>', unsafe_allow_html=True)
+    _section("Model Snapshot")
     left, right = st.columns(2)
     with left:
         st.markdown(f'<p class="detail-line"><strong>Name:</strong> {metadata.get("model_name") or "Unknown"}</p>', unsafe_allow_html=True)
@@ -231,33 +630,70 @@ def render_overview(assessment: dict) -> None:
         st.markdown(f'<p class="detail-line"><strong>Version:</strong> {metadata.get("version") or "Unknown"}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>Owner:</strong> {metadata.get("owner") or "Unknown"}</p>', unsafe_allow_html=True)
     with right:
-        st.markdown(f'<p class="detail-line"><strong>Publisher Reputation:</strong> {source.get("classification") or "Unknown"}</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="detail-line"><strong>Source Class:</strong> {source.get("classification") or "Unknown"}</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="detail-line"><strong>Source Confidence:</strong> {source.get("source_confidence") or "Low"}</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="detail-line"><strong>Publisher Reputation:</strong> {source.get("publisher_reputation") or "Unknown Publisher"}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>Publisher:</strong> {source.get("publisher") or "Unknown"}</p>', unsafe_allow_html=True)
         st.markdown(f'<p class="detail-line"><strong>License:</strong> {metadata.get("license") or "Unknown"}</p>', unsafe_allow_html=True)
-        st.markdown(f'<p class="detail-line"><strong>Source Model:</strong> {metadata.get("source_model") or "Not detected"}</p>', unsafe_allow_html=True)
 
-    st.markdown('<div class="section-title">Assessment Scope</div>', unsafe_allow_html=True)
+    _section("Assessment Scope")
     scope_left, scope_right = st.columns(2)
     with scope_left:
         st.markdown("**Evaluated**")
-        st.markdown("- Governance\n- Documentation\n- Supply Chain\n- Security Artifacts")
+        st.markdown(
+            "".join(_chip(f"CHECK {item}", "safe").replace("cyber-chip", "cyber-chip scope-pill") for item in [
+                "Governance",
+                "Documentation",
+                "Supply Chain",
+                "Security Artifacts",
+            ]),
+            unsafe_allow_html=True,
+        )
     with scope_right:
         st.markdown("**Not Evaluated**")
-        st.markdown("- Model Safety\n- Hallucination Risk\n- Prompt Injection Resistance\n- Bias\n- Jailbreak Resistance\n- Data Leakage Risk")
-
-    st.markdown('<div class="section-title">Risk By Domain</div>', unsafe_allow_html=True)
-    st.dataframe(
-        [
-            {
-                "Domain": domain,
-                "Level": risk["domain_levels"].get(domain, "Low"),
-                "Score": score,
-            }
-            for domain, score in risk["domain_scores"].items()
-        ],
-        use_container_width=True,
-        hide_index=True,
+        st.markdown(
+            "".join(_chip(f"LOCK {item}", "neutral").replace("cyber-chip", "cyber-chip scope-pill") for item in [
+                "Model Safety",
+                "Hallucination Risk",
+                "Prompt Injection Resistance",
+                "Bias",
+                "Adversarial Robustness",
+                "Data Leakage Risk",
+            ]),
+            unsafe_allow_html=True,
+        )
+    st.markdown(
+        '<div class="quote-block">This onboarding assessment evaluates model package readiness and governance evidence. It is not a full model safety, robustness, or behavioral evaluation.</div>',
+        unsafe_allow_html=True,
     )
+
+    _section("Analyst Notes")
+    for note in assessment.get("analyst_notes", []):
+        st.markdown(f'<div class="detail-line">{_html(note)}</div>', unsafe_allow_html=True)
+
+    _section("NIST AI RMF Alignment")
+    nist_mapping = assessment.get("nist_ai_rmf", {})
+    nist_rows = [
+        [
+            _html(function_name),
+            _badge(item.get("status", "Partial"), _risk_class(item.get("status", "Partial"))),
+            _html(item.get("evidence", "No evidence available.")),
+        ]
+        for function_name, item in nist_mapping.items()
+    ]
+    if nist_rows:
+        st.markdown(_html_table(["Function", "Status", "Evidence"], nist_rows), unsafe_allow_html=True)
+
+    _section("Risk By Domain")
+    rows = [
+        [
+            _html(domain),
+            _badge(risk["domain_levels"].get(domain, "Low")),
+            f"{_html(score)}{_progress_bar(min(score * 10, 100), _risk_class(risk['domain_levels'].get(domain, 'Low')))}",
+        ]
+        for domain, score in risk["domain_scores"].items()
+    ]
+    st.markdown(_html_table(["Domain", "Level", "Score"], rows), unsafe_allow_html=True)
 
     render_completeness(assessment)
 
@@ -266,21 +702,32 @@ def render_completeness(assessment: dict) -> None:
     completeness = assessment["metadata_completeness"]
     tiers = completeness.get("tiers", {})
 
-    st.markdown('<div class="section-title">Metadata Completeness</div>', unsafe_allow_html=True)
+    _section("Metadata Completeness")
     if not tiers:
-        st.metric("Overall Completeness", f"{completeness.get('percentage', 0)}%")
+        st.markdown(
+            _card("Overall", f"{completeness.get('percentage', 0)}%", _percent_class(completeness.get("percentage", 0))),
+            unsafe_allow_html=True,
+        )
         return
 
     cols = st.columns(4)
     tier_order = ["required", "optional", "advanced"]
     for index, tier_name in enumerate(tier_order):
         tier = tiers.get(tier_name, {})
-        cols[index].metric(
+        missing = tier.get("total_fields", 0) - tier.get("complete_fields", 0)
+        cols[index].markdown(
+            _card(
             tier.get("label", tier_name.title()),
             f"{tier.get('percentage', 0)}%",
-            f"{tier.get('complete_fields', 0)}/{tier.get('total_fields', 0)} fields",
+                _percent_class(tier.get("percentage", 0)),
+                f"{tier.get('complete_fields', 0)}/{tier.get('total_fields', 0)} fields | {missing} N/A",
+            ),
+            unsafe_allow_html=True,
         )
-    cols[3].metric("Overall", f"{completeness.get('percentage', 0)}%")
+    cols[3].markdown(
+        _card("Overall", f"{completeness.get('percentage', 0)}%", _percent_class(completeness.get("percentage", 0))),
+        unsafe_allow_html=True,
+    )
 
 
 def render_checklist(assessment: dict) -> None:
@@ -289,9 +736,9 @@ def render_checklist(assessment: dict) -> None:
     failed_count = len(checks) - passed_count
 
     col1, col2, col3 = st.columns(3)
-    col1.metric("Passed", passed_count)
-    col2.metric("Failed", failed_count)
-    col3.metric("Total Checks", len(checks))
+    col1.markdown(_card("Passed", passed_count, "safe"), unsafe_allow_html=True)
+    col2.markdown(_card("Failed", failed_count, "danger" if failed_count else "safe"), unsafe_allow_html=True)
+    col3.markdown(_card("Total Checks", len(checks), "neutral"), unsafe_allow_html=True)
 
     category_filter = st.multiselect(
         "Filter by category",
@@ -314,20 +761,17 @@ def render_checklist(assessment: dict) -> None:
         )
     ]
 
-    st.dataframe(
+    rows = [
         [
-            {
-                "Status": _status_text(check["passed"]),
-                "Category": check["category"],
-                "Check": check["label"],
-                "Severity": check["severity"],
-                "Evidence": check.get("evidence") or "Not available",
-            }
-            for check in filtered_checks
-        ],
-        use_container_width=True,
-        hide_index=True,
-    )
+            _badge(_status_text(check["passed"]), "safe" if check["passed"] else "danger"),
+            _html(check["category"]),
+            _html(check["label"]),
+            _badge(check["severity"], _risk_class(check["severity"])),
+            _html(check.get("evidence") or "Not available"),
+        ]
+        for check in filtered_checks
+    ]
+    st.markdown(_html_table(["Status", "Category", "Check", "Severity", "Evidence"], rows), unsafe_allow_html=True)
 
 
 def render_findings_with_evidence(assessment: dict) -> None:
@@ -358,36 +802,45 @@ def render_metadata_discovery(assessment: dict) -> None:
     field_confidence = discovery.get("field_confidence", {})
     field_evidence = discovery.get("field_evidence", {})
 
-    st.markdown('<div class="section-title">Sources Inspected</div>', unsafe_allow_html=True)
-    st.markdown(", ".join(discovery.get("metadata_sources", [])) or "No metadata sources detected.")
+    _section("Sources Inspected")
+    st.markdown(
+        " ".join(_chip(source, "neutral") for source in discovery.get("metadata_sources", []))
+        or _chip("No metadata sources detected", "danger"),
+        unsafe_allow_html=True,
+    )
 
-    st.markdown('<div class="section-title">Normalized Metadata Evidence</div>', unsafe_allow_html=True)
+    _section("Normalized Metadata Evidence")
     if not field_sources:
         st.warning("No normalized metadata fields were discovered.")
         return
 
-    st.dataframe(
+    rows = [
         [
-            {
-                "Field": field.replace("_", " ").title(),
-                "Value": ", ".join(str(item) for item in metadata.get(field, [])) if isinstance(metadata.get(field), list) else metadata.get(field),
-                "Confidence": field_confidence.get(field, "Low"),
-                "Source": source,
-                "Evidence": field_evidence.get(field, "Not available"),
-            }
-            for field, source in sorted(field_sources.items())
-        ],
-        use_container_width=True,
-        hide_index=True,
-    )
+            _html(field.replace("_", " ").title()),
+            _html(", ".join(str(item) for item in metadata.get(field, [])) if isinstance(metadata.get(field), list) else metadata.get(field)),
+            _badge(field_confidence.get(field, "Low"), _risk_class(field_confidence.get(field, "Low"))),
+            _html(source),
+            _html(field_evidence.get(field, "Not available")),
+        ]
+        for field, source in sorted(field_sources.items())
+    ]
+    st.markdown(_html_table(["Field", "Value", "Confidence", "Source", "Evidence"], rows), unsafe_allow_html=True)
 
-    st.markdown('<div class="section-title">Model Type Detection</div>', unsafe_allow_html=True)
+    _section("Model Type Detection")
     model_type = discovery.get("model_type", {})
-    st.markdown(f"**Detected Type:** {model_type.get('type', metadata.get('detected_model_type', 'Unknown'))}")
-    st.markdown(f"**Confidence:** {model_type.get('confidence', metadata.get('model_type_confidence', 'Low'))}")
-    st.markdown("**Evidence:**")
-    for item in model_type.get("evidence", metadata.get("model_type_evidence", [])):
-        st.markdown(f"- {item}")
+    mt_left, mt_right = st.columns(2)
+    mt_left.markdown(
+        _card("Detected Type", model_type.get("type", metadata.get("detected_model_type", "Unknown")), "safe"),
+        unsafe_allow_html=True,
+    )
+    mt_right.markdown(
+        _card("Confidence", model_type.get("confidence", metadata.get("model_type_confidence", "Low")), _risk_class(model_type.get("confidence", "Low"))),
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        " ".join(_chip(item, "neutral") for item in model_type.get("evidence", metadata.get("model_type_evidence", []))),
+        unsafe_allow_html=True,
+    )
 
 
 def render_file_inventory(assessment: dict) -> None:
@@ -396,21 +849,21 @@ def render_file_inventory(assessment: dict) -> None:
         st.warning("No files were detected in the selected model folder.")
         return
 
-    st.dataframe(
+    rows = [
         [
-            {
-                "File": file["name"],
-                "Extension": file["extension"] or "(none)",
-                "Size": file["size_bytes"],
-                "SHA256": file["sha256"],
-                "Model Artifact": file.get("is_model_artifact", False),
-                "Artifact Manifest": file.get("is_model_artifact_manifest", False),
-                "Security Relevant": file.get("is_security_relevant", False),
-            }
-            for file in files
-        ],
-        use_container_width=True,
-        hide_index=True,
+            _html(file["name"]),
+            _html(file["extension"] or "(none)"),
+            _html(file["size_bytes"]),
+            f'<span class="mono">{_html(file["sha256"])}</span>',
+            _badge("YES" if file.get("is_model_artifact", False) else "NO", "safe" if file.get("is_model_artifact", False) else "neutral"),
+            _badge("YES" if file.get("is_model_artifact_manifest", False) else "NO", "safe" if file.get("is_model_artifact_manifest", False) else "neutral"),
+            _badge("YES" if file.get("is_security_relevant", False) else "NO", "danger" if file.get("is_security_relevant", False) else "safe"),
+        ]
+        for file in files
+    ]
+    st.markdown(
+        _html_table(["File", "Ext", "Size", "SHA256", "Artifact", "Manifest", "Security Relevant"], rows),
+        unsafe_allow_html=True,
     )
 
 
@@ -418,63 +871,74 @@ def main() -> None:
     st.set_page_config(page_title="AI Model Security Assessment", layout="wide")
     apply_page_styles()
 
-    st.title("AI Model Security Assessment")
-    st.caption("Local-first onboarding review for governance, documentation, supply chain, and security artifacts.")
-    st.caption(f"Assessment engine: {ASSESSMENT_SCHEMA_VERSION}")
-
-    model_folders = find_model_folders(MODEL_LIBRARY)
-    source_mode = st.radio(
-        "Model source",
-        ["Sample library", "Upload package", "Local path"],
-        horizontal=True,
+    st.markdown(
+        f"""
+        <div class="cyber-topbar">
+            <div>
+                <div class="cyber-title">AI MODEL SECURITY ASSESSMENT</div>
+                <div class="cyber-subtitle">Local-first onboarding review for governance, documentation, supply chain, and security artifacts.</div>
+                <div class="cyber-subtitle">Assessment engine: <span class="mono">{ASSESSMENT_SCHEMA_VERSION}</span></div>
+            </div>
+            <div class="deploy-pill">DEPLOY</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
+    model_folders = find_model_folders(MODEL_LIBRARY)
     model_path = None
 
-    if source_mode == "Sample library" and model_folders:
-        selected_model = st.selectbox(
-            "Model folder",
-            options=model_folders,
-            format_func=lambda path: path.name,
+    with st.expander("Model Source Panel", expanded=True):
+        source_mode = st.radio(
+            "Model source",
+            ["Sample Library", "Upload Package", "Local Path"],
+            horizontal=True,
         )
-        model_path = Path(st.text_input("Selected path", value=str(selected_model)))
-    elif source_mode == "Sample library":
-        st.warning("No model folders found in sample_models.")
-        model_path = Path(st.text_input("Model folder path", value=str(MODEL_LIBRARY / "Sample1")))
-    elif source_mode == "Upload package":
-        uploaded_package = st.file_uploader("Upload model folder package", type=["zip"])
-        if uploaded_package:
-            try:
-                model_path = prepare_uploaded_model(uploaded_package)
-                st.success(f"Prepared package: {model_path}")
-            except (ValueError, zipfile.BadZipFile) as error:
-                st.error(str(error))
-    else:
-        model_path = Path(st.text_input("Model folder path", value=str(MODEL_LIBRARY / "Sample1")))
 
-    _invalidate_stale_assessment(model_path)
-    run_disabled = model_path is None
-
-    col_run, col_clear = st.columns([1, 1])
-
-    if col_run.button("Run assessment", type="primary", disabled=run_disabled):
-        folder = Path(model_path) if model_path else None
-        if folder is None or not folder.exists() or not folder.is_dir():
-            st.error("Model folder does not exist.")
-        elif not _has_model_files(folder):
-            st.error("Model folder does not contain files to analyze.")
+        if source_mode == "Sample Library" and model_folders:
+            selected_model = st.selectbox(
+                "Model ticker",
+                options=model_folders,
+                format_func=lambda path: path.name,
+            )
+            model_path = Path(st.text_input("Selected path", value=str(selected_model)))
+        elif source_mode == "Sample Library":
+            st.warning("No model folders found in sample_models.")
+            model_path = Path(st.text_input("Selected path", value=str(MODEL_LIBRARY / "Sample1")))
+        elif source_mode == "Upload Package":
+            uploaded_package = st.file_uploader("Upload model folder package", type=["zip"])
+            if uploaded_package:
+                try:
+                    model_path = prepare_uploaded_model(uploaded_package)
+                    st.success(f"Prepared package: {model_path}")
+                except (ValueError, zipfile.BadZipFile) as error:
+                    st.error(str(error))
         else:
-            _reload_assessment_modules()
-            assessment = assessment_main.assess_model(folder)
-            report = report_generator_module.generate_markdown_report(assessment)
-            st.session_state["last_assessment"] = assessment
-            st.session_state["last_report"] = report
-            st.session_state["last_model_path"] = str(folder.resolve())
-            st.session_state["assessment_schema_version"] = ASSESSMENT_SCHEMA_VERSION
+            model_path = Path(st.text_input("Selected path", value=str(MODEL_LIBRARY / "Sample1")))
 
-    if col_clear.button("Clear current report"):
-        _clear_assessment_state()
-        st.rerun()
+        _invalidate_stale_assessment(model_path)
+        run_disabled = model_path is None
+
+        col_run, col_clear = st.columns([3, 1])
+
+        if col_run.button("Get Assessment", type="primary", disabled=run_disabled):
+            folder = Path(model_path) if model_path else None
+            if folder is None or not folder.exists() or not folder.is_dir():
+                st.error("Model folder does not exist.")
+            elif not _has_model_files(folder):
+                st.error("Model folder does not contain files to analyze.")
+            else:
+                _reload_assessment_modules()
+                assessment = assessment_main.assess_model(folder)
+                report = report_generator_module.generate_markdown_report(assessment)
+                st.session_state["last_assessment"] = assessment
+                st.session_state["last_report"] = report
+                st.session_state["last_model_path"] = str(folder.resolve())
+                st.session_state["assessment_schema_version"] = ASSESSMENT_SCHEMA_VERSION
+
+        if col_clear.button("Clear"):
+            _clear_assessment_state()
+            st.rerun()
 
     if "last_assessment" in st.session_state and "last_report" in st.session_state:
         assessment = st.session_state["last_assessment"]

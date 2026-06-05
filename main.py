@@ -4,12 +4,14 @@ import argparse
 import sys
 from pathlib import Path
 
+from modules.analyst_notes import generate_analyst_notes
 from modules.completeness import calculate_metadata_completeness
 from modules.confidence_engine import calculate_assessment_confidence
 from modules.decision_engine import determine_onboarding_decision
 from modules.evidence_collector import attach_evidence_snippets
 from modules.file_scanner import scan_model_folder
 from modules.metadata_parser import parse_model_metadata
+from modules.nist_mapping import build_nist_ai_rmf_mapping
 from modules.report_generator import generate_markdown_report, save_report
 from modules.risk_engine import calculate_risk
 from modules.security_checker import load_rules, run_security_checks
@@ -35,7 +37,7 @@ def assess_model(model_folder: str | Path) -> dict:
         source_analysis,
     )
 
-    return {
+    assessment = {
         "folder": str(folder),
         "scan": scan_result,
         "metadata": metadata,
@@ -46,6 +48,9 @@ def assess_model(model_folder: str | Path) -> dict:
         "risk": risk,
         "decision": decision,
     }
+    assessment["analyst_notes"] = generate_analyst_notes(assessment)
+    assessment["nist_ai_rmf"] = build_nist_ai_rmf_mapping(assessment)
+    return assessment
 
 
 def main() -> None:

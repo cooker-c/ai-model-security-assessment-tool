@@ -19,7 +19,8 @@ FIELD_ALIASES = {
     "repository": ["repository", "repo_url", "repository_url", "source_url", "model_url"],
     "provenance": ["provenance", "lineage", "artifact_registry", "training_lineage"],
     "limitations": ["limitations", "known_limitations", "constraints"],
-    "source_model": ["source_model", "base_model", "upstream_model", "base_model_name_or_path"],
+    "source_model": ["source_model", "base_model", "upstream_model", "base_model_name_or_path", "finetuned_from"],
+    "provider": ["provider", "base_model_provider", "source_provider"],
 }
 
 OWNER_ALIASES = [
@@ -42,11 +43,14 @@ SOURCE_ALIASES = [
     "base model",
     "finetuned from",
     "fine-tuned from",
+    "fine tuned from",
     "finetuned from model",
     "fine-tuned from model",
     "derived from",
     "based on",
     "upstream",
+    "provider",
+    "lineage",
     "source model",
 ]
 
@@ -171,7 +175,13 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
         ),
     }
 
-    model_type_analysis = _detect_model_type({**adapter_config, **config}, readme_yaml, combined_docs)
+    if parsed.get("source_model") and not parsed.get("provider"):
+        provider = _source_model_provider(str(parsed["source_model"]))
+        _set_if_missing(parsed, field_sources, field_evidence, "provider", provider, "Heuristic inference", "Provider inferred from source model namespace")
+
+    parsed["provenance_details"] = _normalize_provenance(parsed, field_sources, field_evidence)
+
+    model_type_analysis = _detect_model_type({**metadata_file, **model_index, **adapter_config, **config}, readme_yaml, combined_docs, scan_result)
     parsed["detected_model_type"] = model_type_analysis["type"]
     parsed["model_type_confidence"] = model_type_analysis["confidence"]
     parsed["model_type_evidence"] = model_type_analysis["evidence"]
@@ -197,7 +207,17 @@ def discover_model_metadata(folder: Path, scan_result: dict) -> dict:
         "field_sources": field_sources,
         "field_confidence": field_confidence,
         "field_evidence": field_evidence,
+        "normalized_fields": {
+            field: {
+                "value": parsed.get(field),
+                "source": field_sources.get(field),
+                "confidence": field_confidence.get(field, "Low"),
+                "evidence": field_evidence.get(field),
+            }
+            for field in field_sources
+        },
         "model_type": model_type_analysis,
+        "provenance": parsed["provenance_details"],
     }
     parsed["raw"] = {"config": config, "adapter_config": adapter_config, "model_index": model_index, "metadata": metadata_file}
     return parsed
@@ -360,8 +380,43 @@ def _source_confidence(source: str | None) -> str:
     return FIELD_SOURCE_CONFIDENCE.get(source, "Low")
 
 
-def _detect_model_type(config: dict[str, Any], readme_yaml: dict[str, str], combined_docs: str) -> dict[str, Any]:
+def _source_model_provider(source_model: str) -> str | None:
+    if "/" not in source_model:
+        return source_model.strip() or None
+    provider = source_model.split("/", 1)[0].strip()
+    return provider or None
+
+
+def _normalize_provenance(parsed: dict, sources: dict, evidence: dict) -> dict[str, Any]:
+    source_model = parsed.get("source_model")
+    provider = parsed.get("provider") or _source_model_provider(str(source_model)) if source_model else parsed.get("provider")
+    status = "documented" if source_model or provider or parsed.get("provenance") else "not_documented"
+    confidence_candidates = [
+        _source_confidence(sources.get(field))
+        for field in ("source_model", "provider", "provenance")
+        if sources.get(field)
+    ]
+    confidence = _best_confidence(confidence_candidates)
+
+    return {
+        "source_model": source_model,
+        "provider": provider,
+        "provenance": status,
+        "confidence": confidence,
+        "evidence": evidence.get("source_model") or evidence.get("provenance") or evidence.get("provider"),
+    }
+
+
+def _best_confidence(confidences: list[str]) -> str:
+    rank = {"High": 3, "Medium": 2, "Low": 1}
+    if not confidences:
+        return "Low"
+    return max(confidences, key=lambda confidence: rank.get(confidence, 0))
+
+
+def _detect_model_type(config: dict[str, Any], readme_yaml: dict[str, str], combined_docs: str, scan_result: dict) -> dict[str, Any]:
     model_type = str(config.get("model_type") or config.get("task_type") or readme_yaml.get("model_type") or "").lower()
+    task = str(config.get("task") or config.get("pipeline_tag") or readme_yaml.get("pipeline_tag") or "").lower()
     architectures = config.get("architectures") or config.get("architecture") or []
     auto_mapping = config.get("auto_mapping", {})
     if not architectures and isinstance(auto_mapping, dict):
@@ -369,37 +424,45 @@ def _detect_model_type(config: dict[str, Any], readme_yaml: dict[str, str], comb
     if isinstance(architectures, str):
         architectures = [architectures]
     architecture_text = " ".join(str(architecture).lower() for architecture in architectures)
-    pipeline_tag = str(readme_yaml.get("pipeline_tag") or "").lower()
+    pipeline_tag = str(readme_yaml.get("pipeline_tag") or task or "").lower()
+    file_text = " ".join(file.get("name", "").lower() for file in scan_result.get("files", []))
     docs = combined_docs.lower()
     evidence = []
 
     if model_type:
         evidence.append(f"model_type={model_type}")
+    if task:
+        evidence.append(f"task={task}")
     if architectures:
         evidence.extend(f"architecture={architecture}" for architecture in architectures)
     if pipeline_tag:
         evidence.append(f"pipeline_tag={pipeline_tag}")
 
-    combined = " ".join([model_type, architecture_text, pipeline_tag, docs])
+    combined = " ".join([model_type, task, architecture_text, pipeline_tag, file_text, docs])
     detected = "Unknown"
-    is_llm = any(keyword in combined for keyword in ["causallm", "conditionalgeneration", "text-generation", "chat", "llm", "qwen", "llama", "mistral", "gemma"])
+    is_llm = any(keyword in combined for keyword in ["causallm", "conditionalgeneration", "text-generation", "text generation", "chat", "llm", "qwen", "llama", "mistral", "gemma"])
 
-    if any(keyword in combined for keyword in ["text-to-video", "text to video", "video diffusion"]):
+    if ("scheduler" in combined and "transformer" in combined and "vae" in combined) or any(keyword in combined for keyword in ["text-to-video", "text to video", "video diffusion"]):
         detected = "Text-to-Video Model"
     elif any(keyword in combined for keyword in ["diffusion", "stable-diffusion", "unet", "vae"]):
         detected = "Diffusion Model"
-    elif is_llm:
-        detected = "Large Language Model (LLM)"
-    elif any(keyword in combined for keyword in ["embedding", "sentence-transformers", "feature-extraction"]):
+    elif any(keyword in combined for keyword in ["embedding", "sentence-transformers", "sentence_transformers", "feature-extraction"]):
         detected = "Embedding Model"
+    elif is_llm or ("transformer" in combined and any(keyword in combined for keyword in ["generation", "language", "causal"])):
+        detected = "Large Language Model"
     elif any(keyword in combined for keyword in ["audio", "speech", "whisper", "wav2vec", "text-to-speech"]):
         detected = "Audio Model"
     elif any(keyword in combined for keyword in ["vision", "image-classification", "object-detection", "clip", "vit"]):
         detected = "Vision Model"
 
+    structured_signals = bool(model_type or task or architectures or pipeline_tag)
+    confidence = "Low"
+    if detected != "Unknown":
+        confidence = "High" if structured_signals and not (detected == "Large Language Model" and "transformer" in combined and "generation" in combined) else "Medium"
+
     return {
         "type": detected,
-        "confidence": "High" if detected != "Unknown" and (model_type or architectures or pipeline_tag) else "Low",
+        "confidence": confidence,
         "evidence": evidence or ["No model type indicators found."],
     }
 

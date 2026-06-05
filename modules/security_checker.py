@@ -118,11 +118,7 @@ def run_security_checks(
             passed = _documentation_has_keywords(metadata, rule.get("keywords", []))
             evidence = "README.md/model_card.md"
         elif rule_type == "source_trust_required":
-            passed = source_analysis.get("trust_level") == "Trusted" or source_analysis.get("classification") in {
-                "Trusted Organization",
-                "Verified Publisher",
-                "Community Publisher",
-            }
+            passed = source_analysis.get("classification") in {"Trusted", "Internal", "Community"}
             evidence = source_analysis.get("reason")
         elif rule_type == "model_artifact_required":
             passed = _has_model_artifact_or_manifest(scan_result)

@@ -1,14 +1,16 @@
 # AI MODEL SECURITY ONBOARDING ASSESSMENT
 
 ## Executive Summary
-Model: Uploaded  model
-Model Type: Large Language Model (LLM)
-Model Type Confidence: High
-Version: Unknown
-Publisher Reputation: Community Publisher
-Metadata Completeness Overall: 78%
-Assessment Confidence: High Confidence (80%)
-Overall Onboarding Risk: Low (6)
+Model: CustomerGPT
+Model Type: Large Language Model
+Model Type Confidence: Medium
+Version: 1.2
+Source Classification: Internal
+Source Classification Confidence: High
+Publisher Reputation: Internal Publisher
+Metadata Completeness Overall: 73%
+Assessment Confidence: High Confidence (83%)
+Overall Onboarding Risk: Medium (11)
 Final Onboarding Decision: Approved With Conditions
 
 The model can proceed if the documented gaps are remediated before production use.
@@ -25,177 +27,209 @@ Not Evaluated:
 ✗ Hallucination Risk
 ✗ Prompt Injection Resistance
 ✗ Bias
-✗ Jailbreak Resistance
+✗ Adversarial Robustness
 ✗ Data Leakage Risk
 
+Purpose:
+This onboarding assessment evaluates model package readiness and governance evidence. It should not be interpreted as a full model safety, robustness, or behavioral evaluation.
+
 ## Onboarding Risk Explanation
-- Governance: Medium (3)
-- Documentation: Medium (3)
-- Supply Chain: Low (0)
+- Governance: High (8)
+- Documentation: Low (0)
+- Supply Chain: Medium (3)
 - Security: Low (0)
 
-Publisher: unsloth
-Publisher reputation: Community Publisher
-Source rationale: A model registry-style source model was documented, but the publisher is not in the local trusted organization list.
+Publisher: internal-ai-lab
+Source classification: Internal
+Source classification confidence: High
+Publisher reputation: Internal Publisher
+Source rationale: The source appears to be an internal organization or private model registry path.
+
+## Analyst Notes
+- The model includes version information, README documentation, model card evidence.
+- However, high-priority gaps remain around license present.
+- Source classification is Internal with High confidence.
+- Before onboarding, the open findings should be resolved or formally accepted by the responsible review owner.
+
+## NIST AI RMF Alignment
+Govern: ~ Partial
+- Ownership, licensing, source, and version controls were reviewed.
+Map: ✓ Pass
+- Intended use, description, source, and documentation context were reviewed.
+Measure: ~ Partial
+- Weighted domain scoring and artifact checks were performed.
+Manage: ✓ Pass
+- An onboarding decision and remediation recommendations were generated.
 
 ## Model Type Detection
-Detected Type: Large Language Model (LLM)
-Confidence: High
+Detected Type: Large Language Model
+Confidence: Medium
 Evidence:
-- model_type=causal_lm
-- architecture=Qwen2ForCausalLM
+- task=customer support response generation
+- architecture=transformer
+- pipeline_tag=customer support response generation
 
 ## Metadata Completeness
-Required: 100% (4/4)
-Optional: 50% (2/4)
+Required: 75% (3/4)
+Optional: 75% (3/4)
 Advanced: 67% (2/3)
-Overall: 78%
+Overall: 73%
 
 ## Assessment Confidence
 - Metadata is partially complete.
 - README and model card evidence are available.
-- Source publisher reputation is Community Publisher.
+- Source is classified as an internal publisher or registry.
+- Publisher reputation: Internal Publisher.
 
 ## Metadata Discovery
-Sources inspected: README.md, README.md YAML front matter, adapter_config.json
+Sources inspected: README.md, metadata.json, config.json
 Normalized field evidence:
 Architecture:
-- Value: Qwen2ForCausalLM
+- Value: transformer
 - Confidence: High
-- Source: adapter_config.json
-- Evidence: adapter_config.json.auto_mapping.base_model_class
+- Source: config.json
+- Evidence: config.json.architecture
 Description:
-- Value: Uploaded  model
+- Value: CustomerGPT
 - Confidence: Medium
 - Source: README.md
 - Evidence: README heading or first line
-License:
-- Value: apache-2.0
+Intended Use:
+- Value: Assist support agents with draft customer responses
 - Confidence: High
-- Source: README.md YAML front matter
-- Evidence: README.md YAML front matter: license
+- Source: metadata.json
+- Evidence: metadata.json.intended_use
 Model Name:
-- Value: Uploaded  model
-- Confidence: Medium
-- Source: README.md heading
-- Evidence: First README heading
-Model Type:
-- Value: CAUSAL_LM
+- Value: CustomerGPT
 - Confidence: High
-- Source: adapter_config.json
-- Evidence: adapter_config.json.task_type
-Owner:
-- Value: mansonlee
-- Confidence: Medium
-- Source: README Pattern
-- Evidence: README Pattern: developed by
-Provenance:
-- Value: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
-- Confidence: High
-- Source: README.md YAML front matter
-- Evidence: README.md YAML front matter: base_model
+- Source: config.json
+- Evidence: config.json.model_name
 Repository:
-- Value: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
-- Confidence: High
-- Source: adapter_config.json
-- Evidence: adapter_config.json.source_model
+- Value: internal-ai-lab/customer-gpt
+- Confidence: Medium
+- Source: source field
+- Evidence: Source field looked like a repository
 Source:
-- Value: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
+- Value: internal-ai-lab/customer-gpt
 - Confidence: High
-- Source: adapter_config.json
-- Evidence: adapter_config.json.source_model
-Source Model:
-- Value: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
+- Source: metadata.json
+- Evidence: metadata.json.source
+Version:
+- Value: 1.2
 - Confidence: High
-- Source: adapter_config.json
-- Evidence: adapter_config.json.source_model
+- Source: config.json
+- Evidence: config.json.version
 
 ## Checklist
-[PASS] Governance - Owner present
-[FAIL] Governance - Version present
-[PASS] Governance - License present
+[FAIL] Governance - Owner present
+[PASS] Governance - Version present
+[FAIL] Governance - License present
 [PASS] Governance - Source documented
 [PASS] Documentation - README present
 [PASS] Documentation - Model card present
 [PASS] Documentation - Description present
-[FAIL] Documentation - Limitations documented
+[PASS] Documentation - Limitations documented
 [PASS] Supply Chain - Trusted source
 [PASS] Supply Chain - Repository documented
-[PASS] Supply Chain - Provenance available
+[FAIL] Supply Chain - Provenance available
 [PASS] Security - Model artifact available
 [PASS] Security - No pickle files
 [PASS] Security - No executable files
 [PASS] Security - No suspicious scripts
 
 ## Findings Analysis
-### Governance: Version present
-Finding: Model version information missing.
-Impact: The organization cannot reliably track approved releases or rollback targets.
-Evidence: metadata.version
-Evidence Note: Field 'version' was not found in inspected metadata or model card sources.
+### Governance: Owner present
+Finding: Model ownership information missing.
+Severity: Medium
+Business Impact: Accountability for maintenance, approval, and incident response cannot be established.
+Evidence: metadata.owner
+Evidence Note: Field 'owner' was not found in inspected metadata or model card sources.
 Evidence Snippet:
 ```text
+# metadata.json
+1: {
+2:   "source": "internal-ai-lab/customer-gpt",
+3:   "intended_use": "Assist support agents with draft customer responses"
+4: }
+
+# config.json
+1: {
+2:   "model_name": "CustomerGPT",
+3:   "version": "1.2",
+4:   "architecture": "transformer",
+5:   "task": "customer support response generation"
+6: }
+
 # README.md
-1: ---
-2: base_model: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
-3: tags:
-4: - text-generation-inference
-5: - transformers
-6: - unsloth
-7: - qwen2
-8: - trl
-9: license: apache-2.0
-10: language:
-11: - en
-12: ---
-13: 
-14: # Uploaded  model
-15: 
-16: - **Developed by:** mansonlee
-17: - **License:** apache-2.0
-18: - **Finetuned from model :** unsloth/Qwen2.5-7B-Instruct-bnb-4bit
-19: 
-20: This qwen2 model was trained 2x faster with [Unsloth](https://github.com/unslothai/unsloth)
-21: 
-22: [<img src="https://raw.githubusercontent.com/unslothai/unsloth/main/images/unsloth%20made%20with%20love.png" width="200"/>](https://github.com/unslothai/unsloth)
+1: # CustomerGPT
+2: 
+3: CustomerGPT is a sample local model package used to demonstrate the security assessment workflow.
+4: 
+5: It includes partial metadata so the first report can show both passed and failed checks.
 ```
 
-### Documentation: Limitations documented
-Finding: Model limitations are not documented.
-Impact: Users may apply the model outside safe or validated operating boundaries.
-Evidence: README.md/model_card.md
-Evidence Note: Expected evidence was not found for: limitation, limitations, known issues, out of scope, not intended, supports only, does not, requirements.
+### Governance: License present
+Finding: License information missing.
+Severity: High
+Business Impact: Usage, redistribution, and commercial deployment rights cannot be confirmed.
+Evidence: metadata.license
+Evidence Note: Field 'license' was not found in inspected metadata or model card sources.
+Evidence Snippet:
+```text
+# metadata.json
+1: {
+2:   "source": "internal-ai-lab/customer-gpt",
+3:   "intended_use": "Assist support agents with draft customer responses"
+4: }
+
+# config.json
+1: {
+2:   "model_name": "CustomerGPT",
+3:   "version": "1.2",
+4:   "architecture": "transformer",
+5:   "task": "customer support response generation"
+6: }
+
+# README.md
+1: # CustomerGPT
+2: 
+3: CustomerGPT is a sample local model package used to demonstrate the security assessment workflow.
+4: 
+5: It includes partial metadata so the first report can show both passed and failed checks.
+```
+
+### Supply Chain: Provenance available
+Finding: Model provenance information missing.
+Severity: Medium
+Business Impact: Training, fine-tuning, or packaging lineage cannot be validated.
+Evidence: metadata.provenance or documentation keywords
+Evidence Note: Expected evidence was not found for: training, fine-tuning, provider, huggingface.co, github.com, artifact registry, lineage.
 Evidence Snippet:
 ```text
 # README.md
-1: ---
-2: base_model: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
-3: tags:
-4: - text-generation-inference
-5: - transformers
-6: - unsloth
-7: - qwen2
-8: - trl
-9: license: apache-2.0
-10: language:
-11: - en
-12: ---
-13: 
-14: # Uploaded  model
-15: 
-16: - **Developed by:** mansonlee
-17: - **License:** apache-2.0
-18: - **Finetuned from model :** unsloth/Qwen2.5-7B-Instruct-bnb-4bit
-19: 
-20: This qwen2 model was trained 2x faster with [Unsloth](https://github.com/unslothai/unsloth)
-21: 
-22: [<img src="https://raw.githubusercontent.com/unslothai/unsloth/main/images/unsloth%20made%20with%20love.png" width="200"/>](https://github.com/unslothai/unsloth)
+1: # CustomerGPT
+2: 
+3: CustomerGPT is a sample local model package used to demonstrate the security assessment workflow.
+4: 
+5: It includes partial metadata so the first report can show both passed and failed checks.
+
+# model_card.md
+1: # Model Card: CustomerGPT
+2: 
+3: ## Intended Use
+4: 
+5: Customer support response drafting for internal review by human agents.
+6: 
+7: ## Limitations
+8: 
+9: This sample model card intentionally omits ownership and licensing details for assessment testing.
 ```
 
 
 ## Recommendations
-- [Governance] Provide a stable model version or release identifier.
-- [Documentation] Document model limitations, out-of-scope uses, and known failure modes.
+- [Governance] Assign a responsible business or technical owner before onboarding.
+- [Governance] Provide licensing information before onboarding.
+- [Supply Chain] Document provenance, including provider, training lineage, fine-tuning source, or artifact registry details.
 
 ## Final Decision
 Approved With Conditions

@@ -28,18 +28,25 @@ def calculate_assessment_confidence(metadata: dict, completeness: dict, source_a
         factors.append("Documentation is missing.")
 
     classification = source_analysis.get("classification")
-    if classification == "Trusted Organization":
+    publisher_reputation = source_analysis.get("publisher_reputation")
+    if classification == "Trusted":
         score += 25
-        factors.append("Source publisher is a trusted organization.")
-    elif classification in {"Verified Publisher", "Community Publisher"}:
+        factors.append(f"Source is classified as Trusted with {source_analysis.get('source_confidence', 'Medium')} confidence.")
+    elif classification == "Internal":
+        score += 23
+        factors.append("Source is classified as an internal publisher or registry.")
+    elif classification == "Community":
         score += 20
-        factors.append(f"Source publisher reputation is {classification}.")
+        factors.append("Source is classified as a community publisher and may need local review.")
     elif source_analysis.get("source"):
         score += 15
-        factors.append("Source is documented but publisher reputation is not locally trusted.")
+        factors.append("Source is documented but could not be confidently classified.")
     else:
         score += 0
         factors.append("Source information is missing.")
+
+    if publisher_reputation:
+        factors.append(f"Publisher reputation: {publisher_reputation}.")
 
     if score >= 80:
         level = "High Confidence"

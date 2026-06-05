@@ -5,7 +5,7 @@
     "type": "metadata_field_required",
     "field": "owner",
     "label": "Owner present",
-    "severity": "HIGH",
+    "severity": "MEDIUM",
     "finding": "Model ownership information missing.",
     "impact": "Accountability for maintenance, approval, and incident response cannot be established.",
     "recommendation": "Assign a responsible business or technical owner before onboarding."
@@ -49,7 +49,7 @@
     "type": "file_required",
     "filename": "README.md",
     "label": "README present",
-    "severity": "LOW",
+    "severity": "MEDIUM",
     "finding": "README documentation missing.",
     "impact": "Analysts and users lack a basic package overview and operating context.",
     "recommendation": "Add a README with model purpose, expected files, and usage notes."
@@ -137,7 +137,7 @@
     "type": "forbidden_extension",
     "extensions": [".pkl", ".pickle"],
     "label": "No pickle files",
-    "severity": "HIGH",
+    "severity": "CRITICAL",
     "finding": "Potentially unsafe pickle-based file detected.",
     "impact": "Pickle-based files can execute code during deserialization if loaded unsafely.",
     "recommendation": "Replace pickle artifacts with safer formats such as safetensors, ONNX, or GGUF where possible."
@@ -148,7 +148,7 @@
     "type": "forbidden_extension",
     "extensions": [".exe", ".bat"],
     "label": "No executable files",
-    "severity": "HIGH",
+    "severity": "CRITICAL",
     "finding": "Executable file detected in the model package.",
     "impact": "Executable files increase malware and unauthorized execution risk during onboarding.",
     "recommendation": "Remove executable files unless explicitly required and approved by security review."

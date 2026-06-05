@@ -5,6 +5,7 @@ SEVERITY_POINTS = {
     "LOW": 1,
     "MEDIUM": 3,
     "HIGH": 5,
+    "CRITICAL": 8,
 }
 
 
@@ -24,7 +25,9 @@ def calculate_risk(checks: list[dict]) -> dict:
 
     score = sum(domain_scores.values())
 
-    if score >= 20 or domain_scores.get("Security", 0) >= 8:
+    has_critical = any(check.get("severity") == "CRITICAL" for check in failed_checks)
+
+    if score >= 20 or domain_scores.get("Security", 0) >= 8 or has_critical:
         level = "High"
     elif score >= 8:
         level = "Medium"

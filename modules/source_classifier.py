@@ -3,6 +3,7 @@ from __future__ import annotations
 
 TRUSTED_SOURCE_KEYWORDS = {
     "huggingface.co",
+    "hugging face official",
     "openai",
     "microsoft",
     "google",
@@ -13,6 +14,7 @@ TRUSTED_SOURCE_KEYWORDS = {
 
 TRUSTED_ORGANIZATIONS = {
     "meta",
+    "meta-llama",
     "facebook",
     "microsoft",
     "google",
@@ -25,6 +27,14 @@ TRUSTED_ORGANIZATIONS = {
     "anthropic",
     "nvidia",
     "stabilityai",
+}
+
+INTERNAL_SOURCE_KEYWORDS = {
+    "internal",
+    "internal-ai-lab",
+    "company",
+    "enterprise",
+    "private-registry",
 }
 
 UNTRUSTED_SOURCE_KEYWORDS = {
@@ -62,6 +72,17 @@ def _normalize_org(value: str | None) -> str:
     return (value or "").strip().lower()
 
 
+def _publisher_reputation(publisher: str | None, source_classification: str) -> str:
+    normalized = _normalize_org(publisher)
+    if normalized in TRUSTED_ORGANIZATIONS:
+        return "Trusted Organization"
+    if source_classification == "Internal":
+        return "Internal Publisher"
+    if source_classification == "Community":
+        return "Community Publisher"
+    return "Unknown Publisher"
+
+
 def classify_source(metadata: dict) -> dict:
     documentation = metadata.get("documentation", {})
     source = metadata.get("source") or metadata.get("repository") or ""
@@ -85,50 +106,71 @@ def classify_source(metadata: dict) -> dict:
         or _extract_hf_namespace(str(metadata.get("repository") or ""))
         or _extract_registry_namespace(source_model)
     )
-    normalized_owner = _normalize_org(namespace or owner)
+    registry_namespace = _extract_registry_namespace(source_text)
+    normalized_owner = _normalize_org(namespace or owner or registry_namespace or source_text)
 
     if not source_text:
         if "huggingface.co" in lowered:
-            classification = "Community Publisher"
+            source_classification = "Community"
             trust_level = "Trusted"
+            confidence = "Medium"
             reason = "Documentation contains Hugging Face repository evidence."
         else:
-            classification = "Unknown Publisher"
+            source_classification = "Unknown"
             trust_level = "Unknown"
+            confidence = "High"
             reason = "No source or repository information was provided."
     elif any(keyword in lowered for keyword in UNTRUSTED_SOURCE_KEYWORDS):
-        classification = "Unknown Publisher"
+        source_classification = "Untrusted"
         trust_level = "Untrusted"
+        confidence = "High"
         reason = "The source contains indicators commonly associated with untrusted distribution."
     elif normalized_owner in TRUSTED_ORGANIZATIONS:
-        classification = "Trusted Organization"
+        source_classification = "Trusted"
         trust_level = "Trusted"
+        confidence = "High"
         reason = "The repository owner matches a known model publisher or major AI organization."
     elif any(keyword in lowered for keyword in TRUSTED_SOURCE_KEYWORDS):
-        classification = "Verified Publisher"
+        source_classification = "Trusted"
         trust_level = "Trusted"
+        confidence = "Medium"
         reason = "The source is hosted by a recognized model platform or verified software provider."
-    elif "huggingface.co" in lowered:
-        classification = "Community Publisher"
+    elif any(keyword in lowered for keyword in INTERNAL_SOURCE_KEYWORDS):
+        source_classification = "Internal"
         trust_level = "Trusted"
+        confidence = "High"
+        reason = "The source appears to be an internal organization or private model registry path."
+    elif "huggingface.co" in lowered:
+        source_classification = "Community"
+        trust_level = "Trusted"
+        confidence = "Medium"
         reason = "The source is hosted on Hugging Face, but the publisher is not in the local trusted organization list."
     elif source_model and _extract_registry_namespace(source_model):
-        classification = "Community Publisher"
+        source_classification = "Community"
         trust_level = "Trusted"
+        confidence = "Medium"
         reason = "A model registry-style source model was documented, but the publisher is not in the local trusted organization list."
     elif "/" in source_text and "://" not in source_text:
-        classification = "Unknown Publisher"
-        trust_level = "Unknown"
-        reason = "The source appears to be an internal or registry path that needs local validation."
+        source_classification = "Community"
+        trust_level = "Trusted"
+        confidence = "Medium"
+        reason = "The source appears to be a community or registry namespace that should be reviewed locally."
     else:
-        classification = "Unknown Publisher"
+        source_classification = "Unknown"
         trust_level = "Unknown"
+        confidence = "Low"
         reason = "The source was provided but could not be classified as trusted locally."
+
+    publisher = namespace or owner or registry_namespace or (source_text if normalized_owner in TRUSTED_ORGANIZATIONS else None)
+    publisher_reputation = _publisher_reputation(publisher, source_classification)
 
     return {
         "source": source_text or None,
-        "classification": classification,
+        "classification": source_classification,
+        "source_classification": source_classification,
+        "source_confidence": confidence,
         "trust_level": trust_level,
-        "publisher": namespace or owner or None,
+        "publisher": publisher or None,
+        "publisher_reputation": publisher_reputation,
         "reason": reason,
     }
